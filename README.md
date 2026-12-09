@@ -28,7 +28,7 @@ Ouvrez le karaoké en HTTPS sur le téléphone, la tablette ou la télé, puis �
 Le serveur est en Node.js : il tourne partout où Node 20+ s'installe, y compris un Raspberry Pi, un NAS ou une tablette Android avec [Termux](https://termux.dev) (`pkg install nodejs`). Un iPad ne peut pas servir de serveur, mais peut l'utiliser comme écran ou télécommande.
 
 ```bash
-git clone https://github.com/dd2t1/KaraStudio.git
+git clone https://github.com/dd2it/KaraStudio.git
 cd KaraStudio
 cp .env.example .env      # puis adaptez PUBLIC_ORIGIN, SPOTIFY_CLIENT_ID…
 npm ci
