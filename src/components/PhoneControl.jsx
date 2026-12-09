@@ -87,7 +87,7 @@ export default function PhoneControl() {
   }
   if (session?.role === 'host') {
     return <PlaySetup controlOnly castRoom={session.room} castPresenter={session.presenter} castCode={code} onBack={() => {}}
-      header={<HostPartyPanel session={session} onExpired={restart} onPlay={(projectId, title) => window.dispatchEvent(new CustomEvent('karaoke:play-song', { detail: { projectId, title } }))} />} />
+      header={<HostPartyPanel session={session} onExpired={restart} onPlay={(projectId, title, provider) => window.dispatchEvent(new CustomEvent('karaoke:play-song', { detail: { projectId, title, provider } }))} />} />
   }
   if (session?.role === 'guest') return <GuestPhone session={session} onExpired={leave} />
 

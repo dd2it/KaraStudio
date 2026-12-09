@@ -60,6 +60,46 @@ Dans l'éditeur, choisissez **Nextcloud · WebDAV** comme destination ; la page 
 
 HTTP est accepté uniquement vers une adresse locale ou VPN ; une adresse publique en HTTP est refusée (`NEXTCLOUD_ALLOW_INSECURE_HTTP=true` pour forcer). Sans HTTPS, le mot de passe d'application circule en clair sur le réseau local : réservez cette configuration à un réseau de confiance ou au VPN. Chaque projet est stocké dans `<dossier>/<identifiant>/` avec `niveau.json` et `musique.<ext>` (20 Mio maximum).
 
+## Domotique : Gladys, Home Assistant (MQTT)
+
+Le serveur peut publier les événements de la soirée sur un broker MQTT (Mosquitto) : baisser les lumières au lancement d'une chanson, les rallumer à la fin, etc. Renseignez `MQTT_URL` (ex. `mqtt://192.168.1.10:1883` ou `mqtts://…`), et si besoin `MQTT_USER`, `MQTT_PASSWORD`, `MQTT_TOPIC` (préfixe, défaut `karastudio`) dans Paramètres ou dans `.env`, puis redémarrez l'API. Sans `MQTT_URL`, rien n'est publié.
+
+Sujets `<préfixe>/<salle>/<événement>` (`<salle>` = 8 premiers caractères de l'identifiant de salle), message JSON `{ "event", "room", "at", … }` :
+
+- `tv-paired` : une télé vient d'être liée à un téléphone hôte.
+- `song-started`, `song-paused`, `song-resumed`, `song-ended` : lecture (`playing`, et `title` si connu).
+- `quiz-open` : une question s'ouvre (`round`).
+- `guest-joined` : un invité rejoint (`nickname`, `guests`).
+- `proposal-added`, `proposal-accepted` : proposition de morceau (`title`).
+- `<préfixe>/<salle>/state` (retenu) : dernier état de la salle `{ room, playing, title, lastEvent, at }` ;
+  `<préfixe>/state` (retenu) reprend celui de la dernière salle active. `<salle>` est un court hachage
+  de la clé de salle (la clé elle-même ne part jamais vers le broker).
+
+Jamais publiés : jetons, clés hôte, jetons invités, réponses du quiz.
+
+Exemple de scène Gladys : déclencheur **Message MQTT** sur le sujet `karastudio/+/song-started`, action « Allumer / régler la luminosité du salon à 20 % » ; une seconde scène sur `karastudio/+/song-ended` rallume à 100 %. Dans Home Assistant : déclencheur `mqtt` avec le même sujet.
+
+## Mode instrumental et calage précis (Demucs, WhisperX)
+
+Deux moteurs optionnels tournent sur la machine de l'API :
+
+- **Isolation de voix (Demucs)** : dans l'éditeur, après avoir chargé la musique, « Retirer la voix »
+  remplace le morceau par sa version instrumentale. C'est elle qui est enregistrée dans le projet.
+  La piste voix seule reste en mémoire pour le calage des mots. Comptez environ 30 s par morceau
+  avec un GPU NVIDIA, plusieurs minutes sans GPU.
+- **WhisperX** : le calage mot à mot fait un alignement forcé des paroles connues, sans les retranscrire.
+  Il n'invente aucun mot et place mieux les débuts de mots. Sans WhisperX, faster-whisper prend le relais.
+  `ALIGN_ENGINE=faster-whisper` force l'ancien moteur.
+
+Installation (environ 3 Go, PyTorch compris), puis redémarrage de l'API :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/install-python-extras.ps1
+```
+
+Sous Linux ou macOS : `sh scripts/install-python-extras.sh`. Le modèle Demucs se règle avec
+`DEMUCS_MODEL` (`htdemucs` par défaut ; `htdemucs_ft` est plus fin mais environ 4 fois plus lent).
+
 ## Démarrage rapide
 
 ### 1. Prérequis

@@ -36,7 +36,7 @@ export default function HostPartyPanel({ session, onPlay, onExpired }) {
   const accept = proposal => act(async () => {
     const data = await decideSong(base, session, proposal.id, 'accepted')
     if (proposal.kind === 'library' && proposal.projectId) {
-      onPlay?.(proposal.projectId, proposal.title)
+      onPlay?.(proposal.projectId, proposal.title, proposal.provider)
       return decideSong(base, session, proposal.id, 'played')
     }
     return data

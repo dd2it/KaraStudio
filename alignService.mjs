@@ -1,4 +1,4 @@
-import { isSameOrigin } from './requestOrigin.mjs'
+import { defaultPython, isSameOrigin } from './requestOrigin.mjs'
 import { createWriteStream, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +38,7 @@ function runPython({ python, script, audio, jobFile, env }) {
     child.on('close', code => {
       clearTimeout(timer)
       if (code !== 0) return reject(new Error(errors.trim().split('\n').pop() || 'Le calage des mots a échoué.'))
-      try { resolve(JSON.parse(output)) } catch { reject(new Error('Réponse du calage illisible.')) }
+      try { resolve(JSON.parse(output.trim().split(/\r?\n/).pop())) } catch { reject(new Error('Réponse du calage illisible.')) }
     })
   })
 }
@@ -75,8 +75,8 @@ export function registerAlignApi(app, { run = runPython, env = process.env } = {
       try { job = validateJob(rawJob) } catch (error) { throw Object.assign(error, { status: 400 }) }
       const jobFile = join(dir, 'lines.json')
       await fs.writeFile(jobFile, JSON.stringify(job), 'utf-8')
-      const result = await run({ python: env.LOCAL_TRANSCRIPTION_PYTHON || '.venv-local\\Scripts\\python.exe', script: 'align_words.py', audio, jobFile, env })
-      response.json({ lines: Array.isArray(result?.lines) ? result.lines : [] })
+      const result = await run({ python: env.LOCAL_TRANSCRIPTION_PYTHON || defaultPython(), script: 'align_words.py', audio, jobFile, env })
+      response.json({ lines: Array.isArray(result?.lines) ? result.lines : [], engine: result?.engine === 'whisperx' ? 'whisperx' : 'faster-whisper' })
     } catch (error) {
       response.status(error.status || 500).json({ error: error.status ? error.message : 'Le calage des mots a échoué. Vérifiez le moteur Whisper local.' })
     } finally {

@@ -30,6 +30,11 @@ function Settings({ onBack }) {
   const [ncFolder, setNcFolder] = useState('')
   const [ncPassword, setNcPassword] = useState('')
   const [hasServerNcPassword, setHasServerNcPassword] = useState(false)
+  const [mqttUrl, setMqttUrl] = useState('')
+  const [mqttUser, setMqttUser] = useState('')
+  const [mqttTopic, setMqttTopic] = useState('')
+  const [mqttPassword, setMqttPassword] = useState('')
+  const [hasServerMqttPassword, setHasServerMqttPassword] = useState(false)
   const [openaiApiKey, setOpenaiApiKey] = useState('')
   const [hasServerOpenaiApiKey, setHasServerOpenaiApiKey] = useState(false)
   const [openaiBaseUrl, setOpenaiBaseUrl] = useState('')
@@ -58,7 +63,10 @@ function Settings({ onBack }) {
         setNcUser(data.nextcloudUser || '')
         setNcFolder(data.nextcloudFolder || '')
         setHasServerNcPassword(Boolean(data.hasNextcloudPassword))
-        setHasServerNcPassword(Boolean(data.hasNextcloudPassword))
+        setMqttUrl(data.mqttUrl || '')
+        setMqttUser(data.mqttUser || '')
+        setMqttTopic(data.mqttTopic || '')
+        setHasServerMqttPassword(Boolean(data.hasMqttPassword))
         setHasServerOpenaiApiKey(Boolean(data.hasOpenaiApiKey))
         setOpenaiBaseUrl(data.openaiBaseUrl || '')
         setOpenaiModel(data.openaiModel || '')
@@ -88,6 +96,9 @@ function Settings({ onBack }) {
         nextcloudUrl: ncUrl,
         nextcloudUser: ncUser,
         nextcloudFolder: ncFolder,
+        mqttUrl,
+        mqttUser,
+        mqttTopic,
         openaiBaseUrl,
         openaiModel,
         transcriptionProvider,
@@ -99,6 +110,7 @@ function Settings({ onBack }) {
       if (validClientId(spotifyClientId) || (configLoaded && !spotifyClientId)) payload.spotifyClientId = spotifyClientId
       if (hassToken.trim()) payload.hassToken = hassToken.trim()
       if (ncPassword.trim()) payload.nextcloudPassword = ncPassword.trim()
+      if (mqttPassword.trim()) payload.mqttPassword = mqttPassword.trim()
       if (openaiApiKey.trim()) payload.openaiApiKey = openaiApiKey.trim()
 
       const res = await fetch(`${import.meta.env.BASE_URL}api/config`, {
@@ -113,10 +125,12 @@ function Settings({ onBack }) {
       if (!res.ok) throw new Error(data.error || 'Erreur lors de la sauvegarde.')
       setHassToken('')
       setNcPassword('')
+      setMqttPassword('')
       setOpenaiApiKey('')
       if (data.config) {
         setHasServerHassToken(Boolean(data.config.hasHassToken))
         setHasServerNcPassword(Boolean(data.config.hasNextcloudPassword))
+        setHasServerMqttPassword(Boolean(data.config.hasMqttPassword))
         setHasServerOpenaiApiKey(Boolean(data.config.hasOpenaiApiKey))
         setPublicOrigin(data.config.publicOrigin || '')
         setCachedServerConfig(data.config)
@@ -218,6 +232,28 @@ function Settings({ onBack }) {
               <label htmlFor="settings-nc-folder" style={{ marginTop: '12px' }}>Dossier (NEXTCLOUD_FOLDER)</label>
               <input id="settings-nc-folder" className="neon-input" type="text" value={ncFolder} onChange={e => setNcFolder(e.target.value)} placeholder="Karaoke" />
               <small>Créez le mot de passe dans Nextcloud : Paramètres → Sécurité → Appareils et sessions. Sans HTTPS, il circule en clair sur le réseau local : préférez le VPN, et ajoutez l’adresse aux trusted_domains de Nextcloud.</small>
+            </div>
+          </section>
+
+          {/* Section Domotique MQTT */}
+          <section className="settings-experimental" aria-labelledby="mqtt-settings-title">
+            <h2 id="mqtt-settings-title">Domotique (MQTT)</h2>
+            <p className="settings-description">
+              Publie les événements de la soirée sur votre broker MQTT (Mosquitto) pour Gladys ou Home Assistant : sujets <code>karastudio/&lt;salle&gt;/song-started</code>, <code>song-paused</code>, <code>song-resumed</code>, <code>song-ended</code>, <code>quiz-open</code>, <code>tv-paired</code>, <code>guest-joined</code>, <code>proposal-added</code>, <code>proposal-accepted</code>, et l’état courant dans <code>karastudio/state</code>. Redémarrez l’API après modification. Adresse vide : désactivé.
+            </p>
+            <div className="input-group">
+              <label htmlFor="settings-mqtt-url">Adresse du broker (MQTT_URL)</label>
+              <input id="settings-mqtt-url" className="neon-input" type="text" value={mqttUrl} onChange={e => setMqttUrl(e.target.value)} placeholder="mqtt://192.168.1.10:1883" autoComplete="off" />
+              <label htmlFor="settings-mqtt-user" style={{ marginTop: '12px' }}>Utilisateur (MQTT_USER)</label>
+              <input id="settings-mqtt-user" className="neon-input" type="text" value={mqttUser} onChange={e => setMqttUser(e.target.value)} autoComplete="off" />
+              <label htmlFor="settings-mqtt-password" style={{ marginTop: '12px' }}>
+                Mot de passe (MQTT_PASSWORD) {hasServerMqttPassword && <span style={{ color: '#7edeee', fontSize: '0.8rem' }}>✓ Configuré sur le serveur</span>}
+              </label>
+              <input id="settings-mqtt-password" className="neon-input" type="password" value={mqttPassword} onChange={e => setMqttPassword(e.target.value)}
+                placeholder={hasServerMqttPassword ? '•••••••••••• (laisser vide pour conserver)' : 'Mot de passe du broker (facultatif)'} autoComplete="off" />
+              <label htmlFor="settings-mqtt-topic" style={{ marginTop: '12px' }}>Préfixe des sujets (MQTT_TOPIC)</label>
+              <input id="settings-mqtt-topic" className="neon-input" type="text" value={mqttTopic} onChange={e => setMqttTopic(e.target.value)} placeholder="karastudio" />
+              <small>Sans TLS (mqtt://), le mot de passe circule en clair sur le réseau local : réservez-le à un réseau de confiance ou utilisez mqtts://.</small>
             </div>
           </section>
 

@@ -7,6 +7,8 @@ import { validClientId } from './src/spotifyAuth.mjs'
 
 const spotifyClientId = value => validClientId(value) ? value : ''
 
+const validMqttUrl = value => /^mqtts?:\/\/[^\s/?#@]+$/i.test(value) // no user:password@ : use the dedicated fields
+
 const ENV_PATH = resolve(process.cwd(), '.env')
 
 export async function readEnvFile() {
@@ -95,6 +97,10 @@ export function registerConfigApi(app) {
         nextcloudUser: envVars.NEXTCLOUD_USER || process.env.NEXTCLOUD_USER || '',
         nextcloudFolder: envVars.NEXTCLOUD_FOLDER || process.env.NEXTCLOUD_FOLDER || '',
         hasNextcloudPassword: Boolean(envVars.NEXTCLOUD_APP_PASSWORD || process.env.NEXTCLOUD_APP_PASSWORD),
+        mqttUrl: envVars.MQTT_URL || process.env.MQTT_URL || '',
+        mqttUser: envVars.MQTT_USER || process.env.MQTT_USER || '',
+        mqttTopic: envVars.MQTT_TOPIC || process.env.MQTT_TOPIC || '',
+        hasMqttPassword: Boolean(envVars.MQTT_PASSWORD || process.env.MQTT_PASSWORD),
         hasOpenaiApiKey: Boolean(envVars.OPENAI_API_KEY || process.env.OPENAI_API_KEY),
         openaiBaseUrl: envVars.OPENAI_BASE_URL || envVars.LM_STUDIO_URL || process.env.OPENAI_BASE_URL || process.env.LM_STUDIO_URL || '',
         openaiModel: envVars.OPENAI_MODEL || envVars.LM_STUDIO_MODEL || process.env.OPENAI_MODEL || process.env.LM_STUDIO_MODEL || '',
@@ -118,6 +124,10 @@ export function registerConfigApi(app) {
         nextcloudUser,
         nextcloudPassword,
         nextcloudFolder,
+        mqttUrl,
+        mqttUser,
+        mqttPassword,
+        mqttTopic,
         openaiApiKey,
         openaiBaseUrl,
         openaiModel,
@@ -137,6 +147,24 @@ export function registerConfigApi(app) {
       if (nextcloudUser !== undefined) updates.NEXTCLOUD_USER = String(nextcloudUser).trim()
       if (nextcloudFolder !== undefined) updates.NEXTCLOUD_FOLDER = String(nextcloudFolder).trim()
       if (nextcloudPassword !== undefined && nextcloudPassword !== '') updates.NEXTCLOUD_APP_PASSWORD = String(nextcloudPassword).trim()
+      if (mqttUrl !== undefined) {
+        const value = String(mqttUrl).trim()
+        if (value && !validMqttUrl(value)) {
+          res.status(400).json({ error: 'Adresse MQTT invalide : utilisez mqtt:// ou mqtts://, par exemple mqtt://192.168.1.10:1883, sans identifiants (champs Utilisateur et Mot de passe).' })
+          return
+        }
+        updates.MQTT_URL = value
+      }
+      if (mqttUser !== undefined) updates.MQTT_USER = String(mqttUser).trim()
+      if (mqttTopic !== undefined) {
+        const value = String(mqttTopic).trim().replace(/^\/+|\/+$/g, '')
+        if (/[+#\s]/.test(value)) {
+          res.status(400).json({ error: 'Préfixe MQTT invalide : ni espace, ni + ou #.' })
+          return
+        }
+        updates.MQTT_TOPIC = value
+      }
+      if (mqttPassword !== undefined && mqttPassword !== '') updates.MQTT_PASSWORD = String(mqttPassword).trim()
       if (openaiApiKey !== undefined && openaiApiKey !== '') updates.OPENAI_API_KEY = openaiApiKey.trim()
       if (openaiBaseUrl !== undefined) {
         updates.OPENAI_BASE_URL = openaiBaseUrl.trim()
@@ -178,6 +206,10 @@ export function registerConfigApi(app) {
           nextcloudUser: result.NEXTCLOUD_USER || '',
           nextcloudFolder: result.NEXTCLOUD_FOLDER || '',
           hasNextcloudPassword: Boolean(result.NEXTCLOUD_APP_PASSWORD),
+          mqttUrl: result.MQTT_URL || '',
+          mqttUser: result.MQTT_USER || '',
+          mqttTopic: result.MQTT_TOPIC || '',
+          hasMqttPassword: Boolean(result.MQTT_PASSWORD),
           hasOpenaiApiKey: Boolean(result.OPENAI_API_KEY),
           openaiBaseUrl: result.OPENAI_BASE_URL || result.LM_STUDIO_URL || '',
           openaiModel: result.OPENAI_MODEL || result.LM_STUDIO_MODEL || '',

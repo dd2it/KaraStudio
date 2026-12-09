@@ -152,3 +152,7 @@
   .file-import-action { padding: 7px; font-size: 10px; }
   .file-import-action svg { display: none; }
 }
+
+.vocal-separation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.vocal-separation progress { flex: 1 1 160px; accent-color: #b46cff; }
+.vocal-separation small { color: #d5b6ff; }

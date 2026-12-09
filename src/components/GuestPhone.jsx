@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { fetchLibrary } from '../libraryClient.mjs'
 import { fetchGuestView, proposeSong, secondsLeft, sendAnswer, withdrawSong } from '../partyClient.mjs'
 
 const base = import.meta.env.BASE_URL
@@ -98,9 +99,8 @@ function GuestPropose({ session, view, onChanged, onRefresh }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch(`${base}api/home-assistant/projects`, { signal: controller.signal })
-      .then(response => response.ok ? response.json() : { projects: [] })
-      .then(data => { if (!controller.signal.aborted && Array.isArray(data.projects)) setSongs(data.projects) })
+    fetchLibrary(base, { signal: controller.signal })
+      .then(library => { if (!controller.signal.aborted) setSongs(library.songs) })
       .catch(() => { /* Library optional: free text still works. */ })
     return () => controller.abort()
   }, [])
@@ -127,9 +127,9 @@ function GuestPropose({ session, view, onChanged, onRefresh }) {
     {songs.length > 0 && <>
       <h2>Dans la bibliothèque</h2>
       <input className="neon-input" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Chercher un titre" aria-label="Chercher dans la bibliothèque" />
-      <ul className="party-library">{filtered.map(song => <li key={song.id}>
+      <ul className="party-library">{filtered.map(song => <li key={`${song.provider}:${song.id}`}>
         <span>{song.title}</span>
-        <button type="button" className="neon-btn outline-btn" disabled={busy} onClick={() => void submit({ projectId: song.id, title: song.title })}>Proposer</button>
+        <button type="button" className="neon-btn outline-btn" disabled={busy} onClick={() => void submit({ projectId: song.id, provider: song.provider, title: song.title })}>Proposer</button>
       </li>)}</ul>
     </>}
     <h2>Autre morceau</h2>

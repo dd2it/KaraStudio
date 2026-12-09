@@ -1,4 +1,5 @@
 import { loadLaunchSong } from '../songLaunch.mjs'
+import { fetchLibrary, validProvider } from '../libraryClient.mjs'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Player from './Player'
 import SongSearch from './SongSearch'
@@ -30,25 +31,10 @@ export default function PlaySetup({ onBack, castRoom = null, castPresenter = nul
       setLibraryLoading(true)
       setLibraryError('')
       try {
-        const providers = [['home-assistant', 'Home Assistant'], ['nextcloud', 'Nextcloud']]
-        const results = await Promise.all(providers.map(async ([provider, label]) => {
-          try {
-            const response = await fetch(`${import.meta.env.BASE_URL}api/${provider}/projects`, { signal: controller.signal })
-            const data = await response.json()
-            // A provider that is simply not configured stays silent.
-            if (response.status === 503 && /^Ajoutez /.test(data.error || '')) return { songs: [], notConfigured: true }
-            if (!response.ok) throw new Error(data.error || `Impossible de charger la bibliothèque ${label}.`)
-            if (!Array.isArray(data.projects)) throw new Error('Réponse de la bibliothèque invalide.')
-            return { songs: data.projects.map(song => ({ ...song, provider, label })) }
-          } catch (error) {
-            if (controller.signal.aborted) throw error
-            return { songs: [], error: `${label} : ${error.message}` }
-          }
-        }))
-        setSongs(results.flatMap(item => item.songs))
-        const problems = results.filter(item => item.error).map(item => item.error)
-        if (problems.length) setLibraryError(problems.join(' '))
-        else if (results.every(item => item.notConfigured)) setLibraryError('Aucun stockage configuré. Ajoutez Home Assistant ou Nextcloud dans les Paramètres.')
+        const library = await fetchLibrary(import.meta.env.BASE_URL, { signal: controller.signal })
+        setSongs(library.songs)
+        if (library.error) setLibraryError(library.error)
+        else if (library.notConfigured) setLibraryError('Aucun stockage configuré. Ajoutez Nextcloud (ou Home Assistant) dans les Paramètres.')
       } catch (error) {
         if (!controller.signal.aborted) setLibraryError(error.message)
       } finally { if (!controller.signal.aborted) setLibraryLoading(false) }
@@ -63,7 +49,7 @@ export default function PlaySetup({ onBack, castRoom = null, castPresenter = nul
   const selectSongRef = useRef(null)
   useEffect(() => {
     if (!cast) return
-    const play = event => { void selectSongRef.current?.({ id: event.detail.projectId, title: event.detail.title }, true) }
+    const play = event => { void selectSongRef.current?.({ id: event.detail.projectId, title: event.detail.title, provider: validProvider(event.detail.provider) }, true) }
     window.addEventListener('karaoke:play-song', play)
     return () => window.removeEventListener('karaoke:play-song', play)
   }, [cast])
@@ -150,7 +136,7 @@ export default function PlaySetup({ onBack, castRoom = null, castPresenter = nul
   }
 
   if (isPlaying) {
-    return <Player followLive={followLive} audioSrc={audioSrc} spotifyTrackId={spotifyTrackId} syncData={lyrics} stage={stage} cast={cast} onExit={() => { setIsPlaying(false); setFollowLive(false) }} exitLabel="Retour aux chansons" />
+    return <Player followLive={followLive} audioSrc={audioSrc} spotifyTrackId={spotifyTrackId} syncData={lyrics} stage={stage} cast={cast} title={levelName.replace(/\.json$/i, '')} onExit={() => { setIsPlaying(false); setFollowLive(false) }} exitLabel="Retour aux chansons" />
   }
 
   return (
@@ -170,7 +156,7 @@ export default function PlaySetup({ onBack, castRoom = null, castPresenter = nul
           setSpotifyTrackId(null)
           setLyrics([])
           setIsPlaying(true)
-        }} busy={isLoading} onLaunch={result => selectSong({ id: result.project_id, title: result.title }, true)} />
+        }} busy={isLoading} onLaunch={result => selectSong({ id: result.project_id, title: result.title, provider: validProvider(result.provider) }, true)} />
         <section className="saved-song-library" aria-labelledby="saved-songs-title">
           <div className="saved-song-heading"><h2 id="saved-songs-title">Musiques enregistrées</h2>
             <button className="neon-btn outline-btn" disabled={libraryLoading} onClick={() => setLibraryVersion(value => value + 1)}>Actualiser</button>

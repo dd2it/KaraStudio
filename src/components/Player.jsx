@@ -26,7 +26,7 @@ import useGamePointer from '../useGamePointer'
 import { sendAnswer } from '../partyClient.mjs'
 import '../concert.css'
 
-export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null, syncData: initialSyncData, stage = null, followLive = false, onExit, exitLabel = "Retour à l’Éditeur", cast = null }) {
+export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null, syncData: initialSyncData, stage = null, followLive = false, onExit, exitLabel = "Retour à l’Éditeur", cast = null, title = '' }) {
   const [followed, setFollowed] = useState(null)
   const [followNotice, setFollowNotice] = useState('')
   const [followRetry, setFollowRetry] = useState(0)
@@ -63,7 +63,7 @@ export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null
   const answered = useRef(new Set())
   const feedbackTimer = useRef(null)
   const [answers, setAnswers] = useState(new Set())
-  useCastPresenter(audioRef, syncData, { answers, stage, external: Boolean(spotifyTrackId), remote: remoteMatches ? spotifyState : null, ...(cast ? { room: cast.room, presenter: cast.presenter } : {}) })
+  useCastPresenter(audioRef, syncData, { answers, stage, title, external: Boolean(spotifyTrackId), remote: remoteMatches ? spotifyState : null, ...(cast ? { room: cast.room, presenter: cast.presenter } : {}) })
   const [score, setScore] = useState(0)
   const [showScore, setShowScore] = useState(false)
   const [feedback, setFeedback] = useState(null)

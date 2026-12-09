@@ -193,7 +193,8 @@ export function parseSong(body) {
     const projectId = body.projectId.trim()
     if (!/^[a-f0-9]{32}$/.test(projectId)) throw new PartyError(400, 'Morceau inconnu.')
     const title = cleanText(body.title, LIMITS.title) || 'Morceau de la bibliothèque'
-    return { kind: 'library', projectId, title }
+    const provider = body.provider === 'nextcloud' ? 'nextcloud' : 'home-assistant'
+    return { kind: 'library', projectId, provider, title }
   }
   const title = cleanText(body?.title, LIMITS.title)
   const artist = cleanText(body?.artist, LIMITS.title)
@@ -201,7 +202,7 @@ export function parseSong(body) {
   return { kind: 'text', title, artist }
 }
 
-const songKey = song => song.kind === 'library' ? `p:${song.projectId}` : `t:${song.title.toLowerCase()}|${song.artist.toLowerCase()}`
+const songKey = song => song.kind === 'library' ? `p:${song.provider}:${song.projectId}` : `t:${song.title.toLowerCase()}|${song.artist.toLowerCase()}`
 
 export function addProposal(party, author, body, now = Date.now()) {
   if (!party.settings.proposalsOpen) throw new PartyError(403, 'Les propositions sont fermées pour le moment.')
@@ -280,7 +281,7 @@ export function updateSettings(party, body) {
 // --- Views (never contain tokens, hashes or quiz answers) -------------------
 
 const proposalView = proposal => ({ id: proposal.id, nickname: proposal.nickname, title: proposal.song.title,
-  artist: proposal.song.artist || '', kind: proposal.song.kind, projectId: proposal.song.projectId || null,
+  artist: proposal.song.artist || '', kind: proposal.song.kind, projectId: proposal.song.projectId || null, provider: proposal.song.provider || null,
   status: proposal.status, voteCount: proposal.votes.size, createdAt: proposal.createdAt })
 
 export function publicView(party) {

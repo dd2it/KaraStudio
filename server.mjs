@@ -18,6 +18,9 @@ import { registerThemeApi } from './themeService.mjs'
 import { registerStageAi } from './stageService.mjs'
 import { registerAlignApi } from './alignService.mjs'
 import { registerStaticSite, stripBase } from './staticSite.mjs'
+import { registerSearch } from './searchService.mjs'
+import { registerSeparation } from './separationService.mjs'
+import { createKaraokeEvents } from './mqttEvents.mjs'
 import { advertiseKaraoke } from './networkDiscovery.mjs'
 
 const require = createRequire(import.meta.url)
@@ -33,10 +36,14 @@ registerConfigApi(app)
 registerThemeApi(app)
 registerHomeAssistant(app)
 registerNextcloud(app)
-registerCastSync(app)
+registerSearch(app)
+const karaokeEvents = createKaraokeEvents()
+registerCastSync(app, { events: karaokeEvents })
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { karaokeEvents.close(); process.exit(0) })
 registerAi(app)
 registerStageAi(app)
 registerAlignApi(app)
+registerSeparation(app)
 registerBrowserDiagnostics(app)
 app.use(cors())
 

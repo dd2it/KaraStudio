@@ -1,7 +1,7 @@
 import express from 'express'
 import { randomBytes } from 'node:crypto'
 import { validateStage } from './src/stage.mjs'
-import { PartyError, addGuest, addProposal, createParty, decideProposal, findGuest, guestView, publicView,
+import { PartyError, addGuest, openQuestion, lyricsFingerprint, addProposal, createParty, decideProposal, findGuest, guestView, publicView,
   recordAnswer, removeGuest, sameSecret, syncRound, updateSettings, withdrawProposal } from './castParty.mjs'
 
 const deviceAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -12,22 +12,41 @@ export function createDeviceCode() {
   return [...randomBytes(6)].map(byte => deviceAlphabet[byte % deviceAlphabet.length]).join('')
 }
 
-export function registerCastSync(app, { now = Date.now } = {}) {
+const silent = { emit() {}, close() {} }
+const songTitle = value => typeof value === 'string' ? value.replace(/\p{Cc}/gu, ' ').trim().slice(0, 100) : ''
+
+export function registerCastSync(app, { now = Date.now, events = silent } = {}) {
   const rooms = new Map()
   const pairs = new Map()      // code -> { room, writeKey, claimed, createdAt, lastActiveAt }
   const roomToPair = new Map() // room -> code, for rooms created by a TV pairing
   const parties = new Map()    // room -> party (guests, quiz answers, proposals)
   const creations = new Map()  // ip -> recent pairing creations (TV screens)
+  const songs = new Map()      // room -> { begun, fingerprint, title, quiz, quizCheckedAt } for transition detection
+  // Fire-and-forget: events never slow down or break a request. Payloads carry no token, key or quiz answer.
+  const emit = (room, name, payload = {}) => {
+    setImmediate(() => { try { events.emit(name, { room, ...payload }) } catch { /* the relay does not depend on MQTT */ } })
+  }
+  const watchQuiz = (room, force = false) => {
+    const song = songs.get(room), current = parties.get(room), live = rooms.get(room)
+    if (!song || !current || !live) return
+    const time = now()
+    if (!force && song.quizCheckedAt && time - song.quizCheckedAt < 1000) return
+    song.quizCheckedAt = time
+    const open = live.playing ? openQuestion(current, live, time) : null
+    const id = open ? `${current.round.id}:${open.question.key}` : null
+    if (id && id !== song.quiz) emit(room, 'quiz-open', { round: current.round.id, ...(song.title ? { title: song.title } : {}) })
+    if (id || !live.playing) song.quiz = id
+  }
   const validKey = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
   const small = express.json({ limit: '2kb' })
 
   const clean = () => {
     const time = now()
-    for (const [key, room] of rooms) if (time - room.updatedAt > HOUR) rooms.delete(key)
+    for (const [key, room] of rooms) if (time - room.updatedAt > HOUR) { rooms.delete(key); songs.delete(key) }
     for (const [code, pair] of pairs) {
       // An active evening keeps its pairing; it expires one hour after the last activity.
       // A code nobody scanned expires after 10 minutes.
-      if (time - pair.lastActiveAt > (pair.claimed ? HOUR : 10 * 60000)) { pairs.delete(code); roomToPair.delete(pair.room); parties.delete(pair.room); rooms.delete(pair.room) }
+      if (time - pair.lastActiveAt > (pair.claimed ? HOUR : 10 * 60000)) { pairs.delete(code); roomToPair.delete(pair.room); parties.delete(pair.room); rooms.delete(pair.room); songs.delete(pair.room) }
     }
     for (const [ip, times] of creations) if (!times.some(at => time - at < 60000)) creations.delete(ip)
   }
@@ -90,6 +109,7 @@ export function registerCastSync(app, { now = Date.now } = {}) {
     if (pair.claimed) return res.status(409).json({ error: 'Cette télé est déjà liée.', canJoin: true })
     pair.claimed = true
     pair.lastActiveAt = now()
+    emit(pair.room, 'tv-paired')
     res.json({ code, room: pair.room, presenter: pair.writeKey, role: 'host' })
   })
   // Second and later phones join as guests: quiz answers and song proposals only.
@@ -106,6 +126,7 @@ export function registerCastSync(app, { now = Date.now } = {}) {
     try {
       const guest = addGuest(parties.get(pair.room), req.body?.nickname, now())
       pair.lastActiveAt = now()
+      emit(pair.room, 'guest-joined', { nickname: guest.nickname, guests: parties.get(pair.room).guests.size })
       res.status(201).json({ room: pair.room, guestId: guest.guestId, guestToken: guest.token, nickname: guest.nickname, role: 'guest' })
     } catch (error) { fail(res, error) }
   })
@@ -115,6 +136,7 @@ export function registerCastSync(app, { now = Date.now } = {}) {
     res.set('Cache-Control', 'no-store')
     const room = validKey(req.params.room) && rooms.get(req.params.room)
     if (!room) return res.status(404).json({ waiting: true })
+    watchQuiz(req.params.room)
     // La mise en scène (photos) est servie à part : le sondage toutes les 150 ms reste léger.
     const { writeKey: _secret, stage: _stage, ...state } = room
     res.json({ ...state, partyRev: parties.get(req.params.room)?.rev || 0, serverTime: now() })
@@ -143,6 +165,29 @@ export function registerCastSync(app, { now = Date.now } = {}) {
     room.updatedAt = now()
     res.json({ saved: true, rev: room.stageRev })
   })
+  // Play / pause / end are detected as transitions between two snapshots, so a retry never repeats an event.
+  const trackSong = (room, previous, data, lyrics) => {
+    if (data.mode === 'editor') return
+    const song = songs.get(room) || { begun: false, fingerprint: '', title: '', quiz: null, quizCheckedAt: 0 }
+    songs.set(room, song)
+    if (data.lyrics) {
+      const fingerprint = lyricsFingerprint(lyrics)
+      if (fingerprint !== song.fingerprint) { song.fingerprint = fingerprint; song.begun = false; song.quiz = null }
+    }
+    const title = songTitle(data.title)
+    if (title) song.title = title
+    const extra = song.title ? { title: song.title } : {}
+    const ended = Boolean(data.ended)
+    if (ended) {
+      if (!previous?.ended && song.begun) emit(room, 'song-ended', { playing: false, ...extra })
+      song.begun = false
+    } else if (data.playing && !previous?.playing) {
+      emit(room, song.begun ? 'song-resumed' : 'song-started', { playing: true, ...extra })
+      song.begun = true
+    } else if (!data.playing && previous?.playing) {
+      emit(room, 'song-paused', { playing: false, ...extra })
+    }
+  }
   app.put('/api/cast/:room', express.json({ limit: '2mb' }), (req, res) => {
     clean()
     const key = req.get('X-Karaoke-Presenter')
@@ -173,6 +218,8 @@ export function registerCastSync(app, { now = Date.now } = {}) {
     if (pair) pair.lastActiveAt = now()
     const current = parties.get(req.params.room)
     if (current) syncRound(current, lyrics)
+    trackSong(req.params.room, previous, data, lyrics)
+    watchQuiz(req.params.room, true)
     res.json({ saved: true })
   })
 
@@ -206,7 +253,8 @@ export function registerCastSync(app, { now = Date.now } = {}) {
     if (!context) return
     if (!context.actor) return res.sendStatus(401)
     try {
-      addProposal(context.party, context.actor, req.body, now())
+      const proposal = addProposal(context.party, context.actor, req.body, now())
+      emit(context.room, 'proposal-added', { title: proposal.song.title, nickname: proposal.nickname })
       res.status(201).json(publicView(context.party))
     } catch (error) { fail(res, error) }
   })
@@ -220,7 +268,11 @@ export function registerCastSync(app, { now = Date.now } = {}) {
     const context = party(req, res)
     if (!context) return
     if (context.actor !== 'host') return res.sendStatus(403)
-    try { decideProposal(context.party, req.params.id, req.body?.status, now()); res.json(publicView(context.party)) } catch (error) { fail(res, error) }
+    try {
+      const proposal = decideProposal(context.party, req.params.id, req.body?.status, now())
+      if (proposal.status === 'accepted') emit(context.room, 'proposal-accepted', { title: proposal.song.title })
+      res.json(publicView(context.party))
+    } catch (error) { fail(res, error) }
   })
   app.delete('/api/cast/:room/guests/:guestId', (req, res) => {
     const context = party(req, res)

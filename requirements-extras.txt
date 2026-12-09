@@ -1,0 +1,4 @@
+# Optional engines (scripts/install-python-extras): voice isolation and precise word alignment.
+# PyTorch comes with WhisperX; on Windows the script then swaps in its CUDA build.
+demucs==4.0.1
+whisperx>=3.4,<4

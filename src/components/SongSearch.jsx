@@ -1,6 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import './SongSearch.css'
 import { songLaunchUrl } from '../songLaunch.mjs'
+import { TOKEN_KEY } from '../spotifyAuth.mjs'
+import { mergeSpotify, validSpotifyToken } from '../searchMerge.mjs'
+
+// Spotify is searched from the browser with the user's own token; without a valid token it stays silent.
+async function searchSpotify(text, signal) {
+  let access = null
+  try { access = validSpotifyToken(sessionStorage.getItem(TOKEN_KEY)) } catch { /* storage unavailable */ }
+  if (!access) return { tracks: [], message: '' }
+  try {
+    const response = await fetch(`https://api.spotify.com/v1/search?${new URLSearchParams({ type: 'track', limit: '10', q: text })}`, { signal, headers: { Authorization: `Bearer ${access}` } })
+    if (!response.ok) return { tracks: [], message: response.status === 429 ? 'Spotify : limite temporaire atteinte.' : 'Spotify indisponible. Réessayez plus tard.' }
+    const body = await response.json()
+    return { tracks: Array.isArray(body.tracks?.items) ? body.tracks.items : [], message: '' }
+  } catch (cause) {
+    if (signal.aborted) throw cause
+    return { tracks: [], message: 'Spotify indisponible. Réessayez plus tard.' }
+  }
+}
 
 export default function SongSearch({ onLaunch, onJoin, busy }) {
   const [query, setQuery] = useState('')
@@ -26,13 +44,19 @@ export default function SongSearch({ onLaunch, onJoin, busy }) {
     try {
       const params = new URLSearchParams({ q: text })
       if (catalog) params.set('catalog', '1')
-      const response = await fetch(`${import.meta.env.BASE_URL}api/home-assistant/search?${params}`, { signal: controller.signal })
+      const response = await fetch(`${import.meta.env.BASE_URL}api/search?${params}`, { signal: controller.signal })
       if (!response.headers.get('content-type')?.includes('application/json')) {
         throw new Error('La recherche est indisponible : redémarrez l’API karaoké pour charger sa dernière version.')
       }
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'La recherche est indisponible.')
       if (!Array.isArray(result.results)) throw new Error('Réponse de recherche invalide.')
+      if (!result.local) {
+        const spotify = await searchSpotify(text, controller.signal)
+        if (controller.signal.aborted) return
+        result.results = mergeSpotify(result.results, spotify.tracks, text)
+        if (spotify.message) result.messages = [...(result.messages || []), spotify.message]
+      }
       setData(result)
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause.message)
@@ -56,7 +80,7 @@ export default function SongSearch({ onLaunch, onJoin, busy }) {
       <option value="ready">Prêts à chanter</option><option value="projects">Projets existants</option><option value="all">Tous</option>
     </select>
     {error && <p role="alert">{error}</p>}
-    <div role="status" aria-live="polite">{loading ? 'Recherche dans Home Assistant, Spotify et LRCLIB…' : data ? `${results.length} résultat(s) pour « ${searchedQuery} ».` : 'Recherchez vos projets ou un morceau dans les catalogues.'}</div>
+    <div role="status" aria-live="polite">{loading ? 'Recherche dans vos bibliothèques, Spotify et LRCLIB…' : data ? `${results.length} résultat(s) pour « ${searchedQuery} ».` : 'Recherchez vos projets ou un morceau dans les catalogues.'}</div>
     {data?.messages?.map((message, index) => <p key={index}>{message}</p>)}
     {data?.local && <button className="outline-btn" disabled={loading} onClick={() => void search(true)}>Chercher aussi dans les catalogues</button>}
     {data && !results.length && filter !== 'all' && <button className="outline-btn" onClick={() => setFilter('all')}>Aucun résultat dans ce filtre · Voir tous les résultats</button>}

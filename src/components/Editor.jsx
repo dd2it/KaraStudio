@@ -29,6 +29,7 @@ import { parsePlayLevel } from '../playLevel.mjs'
 import { parseStage } from '../stage.mjs'
 import StageEditor from './StageEditor'
 import WordAlignPanel from './WordAlignPanel'
+import VocalSeparation from './VocalSeparation'
 import AudioControls from './AudioControls'
 import LyricsDiff from './LyricsDiff'
 import useAudioClock from '../useAudioClock'
@@ -53,6 +54,8 @@ function Editor({ onBack }) {
   const publicOrigin = usePublicOrigin()
   const [audioSrc, setAudioSrc] = useState(null)
   const [audioFile, setAudioFile] = useState(null)
+  // Instrumental mode: the original song and the isolated voice (used for word alignment).
+  const [separated, setSeparated] = useState(null)
   const [externalSource, setExternalSource] = useState(() => sessionStorage.getItem('karaoke.spotify.external') === 'true')
   const [spotifyUrl, setSpotifyUrl] = useState(() => sessionStorage.getItem('karaoke.spotify.url') || '')
   const [spotifyState, setSpotifyState] = useState(null)
@@ -77,7 +80,17 @@ function Editor({ onBack }) {
   const liveItem = remoteMatches ? spotifyState.item : null
   const shownTitle = songTitle || liveItem?.name || ''
   const shownArtist = songArtist || (liveItem?.artists || []).map(artist => artist.name).filter(Boolean).join(', ')
-  const [saveDestination, setSaveDestination] = useState('pc')
+  // Last destination is remembered; without one, Nextcloud is preferred when it is configured.
+  const [saveDestination, setSaveDestination] = useState(() => { try { return localStorage.getItem('karaoke.saveDestination') || 'pc' } catch { return 'pc' } })
+  useEffect(() => {
+    try { if (localStorage.getItem('karaoke.saveDestination')) return } catch { return }
+    const controller = new AbortController()
+    fetch(`${import.meta.env.BASE_URL}api/nextcloud/status`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(status => { if (status?.ready && !controller.signal.aborted) setSaveDestination('nextcloud') })
+      .catch(() => { /* PC download stays the default. */ })
+    return () => controller.abort()
+  }, [])
   const [isSaving, setIsSaving] = useState(false)
   const [saveNotice, setSaveNotice] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -176,6 +189,7 @@ function Editor({ onBack }) {
       if (song.audio) {
         setAudioFile(new File([song.audio], song.audioName, { type: song.audio.type }))
         setAudioSrc(URL.createObjectURL(song.audio))
+        setSeparated(null)
       }
       setShowSetup(!song.lyrics.length || (!song.trackId && !song.audio))
     }).catch(error => { if (!controller.signal.aborted) setSaveError(error.message) })
@@ -299,6 +313,7 @@ function Editor({ onBack }) {
     if (file) {
       setAudioSrc(URL.createObjectURL(file))
       setAudioFile(file)
+      setSeparated(null)
       setTranscriptionError('')
     }
   }
@@ -731,6 +746,9 @@ function Editor({ onBack }) {
                 {trackId && <div style={{ marginTop: '10px' }}><SpotifyRemote trackId={trackId} onState={setSpotifyState} active={true} /></div>}
                 {spotifyLyricsNotice && <p className="setup-help" role="status" style={{ color: spotifyLyricsNotice.startsWith('✓') ? '#7edeee' : '#d5b6ff', marginTop: '8px' }}>{spotifyLyricsNotice}</p>}
               </> : <FileImport kind="audio" accept="audio/*" label="Choisir la musique" hint="MP3, WAV, M4A…" filename={audioFile?.name} onChange={handleAudioUpload} />}
+              {!externalSource && <VocalSeparation audioFile={audioFile} original={separated?.original}
+                onResult={stems => { setSeparated({ original: audioFile, vocals: stems.vocals }); setAudioFile(stems.instrumental); setAudioSrc(URL.createObjectURL(stems.instrumental)) }}
+                onRestore={() => { setAudioFile(separated.original); setAudioSrc(URL.createObjectURL(separated.original)); setSeparated(null) }} />}
             </section>
             
             <section className="setup-block setup-lyrics">
@@ -972,10 +990,10 @@ function Editor({ onBack }) {
                 <input id="song-artist" type="text" maxLength={200} value={shownArtist} placeholder={(externalSource ? '' : songMetaFromName(audioFile?.name).artist) || 'Nom de l’artiste'}
                   onChange={event => { metaEdited.current = true; setSongArtist(event.target.value) }} />
                 <label htmlFor="save-destination">Destination</label>
-                <select id="save-destination" value={saveDestination} onChange={event => { setSaveDestination(event.target.value); setSaveNotice(''); setSaveError('') }}>
+                <select id="save-destination" value={saveDestination} onChange={event => { setSaveDestination(event.target.value); try { localStorage.setItem('karaoke.saveDestination', event.target.value) } catch { /* Optional. */ } setSaveNotice(''); setSaveError('') }}>
                   <option value="pc">Mon PC · ZIP (musique + JSON)</option>
-                  <option value="home-assistant">Home Assistant · stockage média</option>
                   <option value="nextcloud">Nextcloud · WebDAV</option>
+                  <option value="home-assistant">Home Assistant · stockage média</option>
                 </select>
                 {saveDestination === 'home-assistant' && <small>Musique limitée à 20 Mio. Le composant karaoke_storage doit être installé sur Home Assistant.</small>}
                 {saveDestination === 'nextcloud' && <small>Musique limitée à 20 Mio. Configurez Nextcloud dans les Paramètres (réseau local ou VPN, HTTP accepté).</small>}
@@ -1027,7 +1045,7 @@ function Editor({ onBack }) {
               <div className="selection-heading"><small>SÉLECTION</small><h3>Phrase {selectedLineIndex + 1}</h3><span>{syncData[selectedLineIndex].section || 'Sans section'} · {syncData[selectedLineIndex].start.toFixed(1)} s</span></div>
               <PresentationControls line={syncData[selectedLineIndex]} scope={presentationScope} onScopeChange={setPresentationScope} onChange={applyPresentation} />
               <details className="inspector-section"><summary>Caler les mots (IA)</summary><div className="inspector-section-body">
-                <WordAlignPanel lines={syncData} selectedIndex={selectedLineIndex} audioFile={externalSource ? null : audioFile} onChange={setSyncData} />
+                <WordAlignPanel lines={syncData} selectedIndex={selectedLineIndex} audioFile={externalSource ? null : (separated?.vocals || audioFile)} onChange={setSyncData} />
               </div></details>
               <details className="inspector-section"><summary>Texte & animations des mots</summary><div className="inspector-section-body">
               <LyricTextEditor key={selectedLineIndex} line={syncData[selectedLineIndex]} audioRef={audioRef} playbackTime={displayTime} onSelectGroup={setSelectedHiddenGroup} selectedGroup={selectedHiddenGroup} onCuePlayback={setCuePlaybackEnd}
