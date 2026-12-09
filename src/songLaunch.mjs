@@ -2,8 +2,11 @@ import { parsePlayLevel } from './playLevel.mjs'
 
 export function songLaunchUrl(result, mode, base = location.href) {
   const url = new URL(base)
-  for (const key of ['project', 'lyrics', 'spotify', 'action']) url.searchParams.delete(key)
-  if (/^[a-f0-9]{32}$/.test(result.project_id || '')) url.searchParams.set('project', result.project_id)
+  for (const key of ['project', 'storage', 'lyrics', 'spotify', 'action']) url.searchParams.delete(key)
+  if (/^[a-f0-9]{32}$/.test(result.project_id || '')) {
+    url.searchParams.set('project', result.project_id)
+    if (result.provider === 'nextcloud') url.searchParams.set('storage', 'nextcloud')
+  }
   else {
     if (!Number.isSafeInteger(result.lyrics_id)) throw new Error('Aucune parole disponible pour ce morceau.')
     url.searchParams.set('lyrics', result.lyrics_id)
@@ -22,7 +25,8 @@ export async function loadLaunchSong(params, signal, base = '/dev/') {
   const id = params.get('project')
   if (id) {
     if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('Projet invalide.')
-    const endpoint = `${base}api/home-assistant/projects/${id}`
+    const provider = params.get('storage') === 'nextcloud' ? 'nextcloud' : 'home-assistant'
+    const endpoint = `${base}api/${provider}/projects/${id}`
     const project = await (await get(`${endpoint}/project`)).json()
     const lyrics = parsePlayLevel(JSON.stringify(project))
     const trackId = project.songInfo?.spotifyTrackId || null
@@ -43,5 +47,5 @@ export async function loadLaunchSong(params, signal, base = '/dev/') {
   const grouped = lines.filter((line, i) => !i || line.start !== lines[i - 1].start)
   const lyrics = grouped.map((line, i) => ({ ...line, end: grouped[i + 1]?.start ?? Math.max(Number(record.duration) || 0, line.start + 2), gameModes: { isMissingWord: false } }))
   const trackId = /^[A-Za-z0-9]{22}$/.test(params.get('spotify') || '') ? params.get('spotify') : null
-  return { lyrics: lyrics.length ? parsePlayLevel(JSON.stringify({ lyrics })) : [], rawLyrics: record.plainLyrics || '', trackId, audio: null, title: record.trackName || 'Paroles LRCLIB' }
+  return { lyrics: lyrics.length ? parsePlayLevel(JSON.stringify({ lyrics })) : [], rawLyrics: record.plainLyrics || '', trackId, audio: null, title: record.trackName || 'Paroles LRCLIB', artist: record.artistName || '' }
 }

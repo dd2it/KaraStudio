@@ -33,6 +33,14 @@ function MainMenu({ setScreen }) {
             <span className="icon">⚙</span>
             Paramètres
           </button>
+
+          <button
+            className="neon-btn outline-btn"
+            onClick={() => setScreen('tv')}
+          >
+            <span className="icon">📺</span>
+            Écran TV
+          </button>
         </div>
       </div>
     </div>

@@ -22,9 +22,13 @@ import { stampSegment, rewindSegment, syncAction } from '../syncTiming.mjs'
 
 import useTvMode from '../tvMode.js'
 import { publicKaraokeUrl } from '../publicKaraokeUrl.mjs'
+import usePublicOrigin from '../usePublicOrigin'
 import LocalQrCode from './LocalQrCode'
 import { repairEndMarkers } from '../timingRepair.mjs'
 import { parsePlayLevel } from '../playLevel.mjs'
+import { parseStage } from '../stage.mjs'
+import StageEditor from './StageEditor'
+import WordAlignPanel from './WordAlignPanel'
 import AudioControls from './AudioControls'
 import LyricsDiff from './LyricsDiff'
 import useAudioClock from '../useAudioClock'
@@ -35,7 +39,7 @@ import MissingWordEditor from './MissingWordEditor'
 import { updateHiddenText } from '../missingWords.mjs'
 import useMotionPreference from '../useMotionPreference'
 import useCastPresenter from '../useCastPresenter'
-import { createProject, projectArchive, downloadBlob, MAX_AUDIO_BYTES } from '../projectExport.mjs'
+import { createProject, projectArchive, downloadBlob, MAX_AUDIO_BYTES, songMetaFromName } from '../projectExport.mjs'
 import useAiPreference from '../aiPreference'
 import useAiSuggestions from '../useAiSuggestions'
 import AiSuggestionPanel from './AiSuggestionPanel'
@@ -46,6 +50,7 @@ import '../studio.css'
 
 function Editor({ onBack }) {
   const tvMode = useTvMode()
+  const publicOrigin = usePublicOrigin()
   const [audioSrc, setAudioSrc] = useState(null)
   const [audioFile, setAudioFile] = useState(null)
   const [externalSource, setExternalSource] = useState(() => sessionStorage.getItem('karaoke.spotify.external') === 'true')
@@ -59,6 +64,19 @@ function Editor({ onBack }) {
     sessionStorage.setItem('karaoke.spotify.external', String(externalSource))
     sessionStorage.setItem('karaoke.spotify.url', spotifyUrl)
   }, [externalSource, spotifyUrl])
+  const [songTitle, setSongTitle] = useState('')
+  const [songArtist, setSongArtist] = useState('')
+  const metaEdited = useRef(false)
+  // Detected titles never overwrite what the user typed.
+  const suggestMeta = (title, artist) => {
+    if (metaEdited.current) return
+    if (title) setSongTitle(String(title).trim())
+    setSongArtist(String(artist || '').trim())
+  }
+  // What Spotify is playing right now fills the fields live, unless the user typed something.
+  const liveItem = remoteMatches ? spotifyState.item : null
+  const shownTitle = songTitle || liveItem?.name || ''
+  const shownArtist = songArtist || (liveItem?.artists || []).map(artist => artist.name).filter(Boolean).join(', ')
   const [saveDestination, setSaveDestination] = useState('pc')
   const [isSaving, setIsSaving] = useState(false)
   const [saveNotice, setSaveNotice] = useState('')
@@ -73,6 +91,7 @@ function Editor({ onBack }) {
   const { pattern: sectionPattern, error: sectionPatternError } = useMemo(() => compileSectionPattern(sectionRegex), [sectionRegex])
   const [jsonInput, setJsonInput] = useState(false)
   const [syncData, setSyncData] = useState([])
+  const [stage, setStage] = useState(null)
   const [showSetup, setShowSetup] = useState(true)
   const [spotifyLyricsNotice, setSpotifyLyricsNotice] = useState('')
 
@@ -107,6 +126,7 @@ function Editor({ onBack }) {
             if (controller.signal.aborted) return
             if (song?.lyrics?.length) {
               lastFetchedTrackIdRef.current = trackId
+              suggestMeta(trackInfo.name, (trackInfo.artists || []).map(artist => artist.name).filter(Boolean).join(', '))
               setSyncData(song.lyrics)
               setLyricsFilename(`Paroles synchronisées (${trackInfo.name})`)
               setJsonInput(false)
@@ -120,6 +140,7 @@ function Editor({ onBack }) {
           if (controller.signal.aborted) return
           if (songDirect?.lyrics?.length) {
             lastFetchedTrackIdRef.current = trackId
+            suggestMeta(songDirect.title, songDirect.artist)
             setSyncData(songDirect.lyrics)
             setRawLyrics(songDirect.rawLyrics || '')
             setLyricsFilename(songDirect.title)
@@ -223,7 +244,7 @@ function Editor({ onBack }) {
     setSyncData(lines => lines.map((line, index) => signatureUndo.find(change => change.index === index)?.before || line))
     setSignatureUndo(null)
   }
-  useCastPresenter(audioRef, syncData, { enabled: !showSetup && !showPlayer && !isSyncing, mode: 'editor', external: externalSource, remote: remoteMatches ? spotifyState : null })
+  useCastPresenter(audioRef, syncData, { enabled: !showSetup && !showPlayer && !isSyncing, mode: 'editor', stage, external: externalSource, remote: remoteMatches ? spotifyState : null })
 
   useEffect(() => () => { if (audioSrc) URL.revokeObjectURL(audioSrc) }, [audioSrc])
 
@@ -316,7 +337,7 @@ function Editor({ onBack }) {
     formData.append('audio', audioFile)
 
     try {
-      const result = await fetch(`${import.meta.env.BASE_URL}api/transcribe`, { method: 'POST', body: formData })
+      const result = await fetch(`${import.meta.env.BASE_URL}api/transcribe`, { method: 'POST', headers: { 'X-Karaoke-Request': '1' }, body: formData })
       const payload = await result.json()
       if (!result.ok) throw new Error(payload.error || 'La transcription a échoué.')
       const segments = (payload.segments ?? []).filter((segment) => segment.text?.trim()).map(segment => makeLyricSegment({
@@ -394,6 +415,7 @@ function Editor({ onBack }) {
     if (jsonInput || validJson || /^\s*\{/.test(text)) {
       try {
         setSyncData(parsePlayLevel(text))
+        setStage(parseStage(text))
         setSelectedLineIndex(null)
         setTranscriptionError('')
         setIsSyncing(false)
@@ -561,7 +583,7 @@ function Editor({ onBack }) {
     setSaveError('')
     let project
     try {
-      project = createProject(syncData, externalSource ? null : audioFile?.name, externalSource ? trackId : null)
+      project = createProject(syncData, externalSource ? null : audioFile?.name, externalSource ? trackId : null, stage, { title: shownTitle, artist: shownArtist })
       setTimingError('')
     } catch (error) {
       setTimingError(error.message)
@@ -581,17 +603,18 @@ function Editor({ onBack }) {
           downloadBlob(new Blob([projectArchive(project, audioFile.name, bytes)], { type: 'application/zip' }), `${name}.zip`)
           setSaveNotice('Téléchargement lancé : le ZIP contient la musique et le JSON. Extrayez-les pour les ouvrir dans Jouer.')
         } else {
-          if (!externalSource && audioFile.size > MAX_AUDIO_BYTES) throw new Error('Home Assistant accepte ici une musique de 20 Mio maximum. Le téléchargement PC reste disponible.')
-          const status = await fetch(`${import.meta.env.BASE_URL}api/home-assistant/status`, { signal: AbortSignal.timeout(15000) })
+          const remote = saveDestination === 'nextcloud' ? { api: 'nextcloud', label: 'Nextcloud' } : { api: 'home-assistant', label: 'Home Assistant' }
+          if (!externalSource && audioFile.size > MAX_AUDIO_BYTES) throw new Error(`${remote.label} accepte ici une musique de 20 Mio maximum. Le téléchargement PC reste disponible.`)
+          const status = await fetch(`${import.meta.env.BASE_URL}api/${remote.api}/status`, { signal: AbortSignal.timeout(15000) })
           const health = await status.json()
-          if (!status.ok || !health.ready) throw new Error(health.error || 'Home Assistant n’est pas prêt.')
+          if (!status.ok || !health.ready) throw new Error(health.error || `${remote.label} n’est pas prêt.`)
           const body = new FormData()
           body.append('project', JSON.stringify(project))
           if (!externalSource) body.append('audio', audioFile)
-          const response = await fetch(`${import.meta.env.BASE_URL}api/home-assistant/projects`, { method: 'POST', headers: { 'X-Karaoke-Request': '1' }, body, signal: AbortSignal.timeout(150000) })
+          const response = await fetch(`${import.meta.env.BASE_URL}api/${remote.api}/projects`, { method: 'POST', headers: { 'X-Karaoke-Request': '1' }, body, signal: AbortSignal.timeout(150000) })
           const result = await response.json()
           if (!response.ok || !result.saved) throw new Error(result.error || 'L’enregistrement a échoué.')
-          setSaveNotice(`Musique et JSON enregistrés sur Home Assistant. Média : ${result.mediaContentId}`)
+          setSaveNotice(result.projectId ? `Musique et JSON enregistrés sur ${remote.label} : ${result.path}` : `Musique et JSON enregistrés sur ${remote.label}. Média : ${result.mediaContentId}`)
         }
       }
     } catch (error) {
@@ -647,16 +670,18 @@ function Editor({ onBack }) {
   const isPlainLyrics = !jsonInput && !/^\s*(?:\{|\[\s*\{|\[\d{2}:|\d+(?:\.\d+)?\t)/u.test(rawLyrics)
 
   if (showPlayer) {
-    return <Player audioSrc={audioSrc} spotifyTrackId={externalSource ? trackId : null} syncData={syncData} onExit={() => setShowPlayer(false)} />
+    return <Player audioSrc={audioSrc} spotifyTrackId={externalSource ? trackId : null} syncData={syncData} stage={stage} onExit={() => setShowPlayer(false)} />
   }
 
   if (tvMode) {
-    const editUrl = publicKaraokeUrl('edit', import.meta.env.BASE_URL)
+    const editUrl = publicOrigin.ready ? publicKaraokeUrl('edit', import.meta.env.BASE_URL, {}, publicOrigin.origin) : ''
     return (
       <div className="editor-tv-message">
         <p>Le mode TV est activé. Éditez les paroles depuis un autre appareil :</p>
-        <LocalQrCode value={editUrl} label="Adresse pour éditer les paroles" />
-        <p style={{ fontSize: '0.8rem', opacity: 0.8 }}>Ou ouvrez <a href={editUrl}>{editUrl}</a>.</p>
+        {editUrl && <>
+          <LocalQrCode value={editUrl} label="Adresse pour éditer les paroles" />
+          <p style={{ fontSize: '0.8rem', opacity: 0.8 }}>Ou ouvrez <a href={editUrl}>{editUrl}</a>.</p>
+        </>}
         <button type="button" className="neon-btn outline-btn" onClick={onBack}>Retour au menu</button>
       </div>
     )
@@ -754,6 +779,7 @@ function Editor({ onBack }) {
               setRawLyrics(lyrics)
               setJsonInput(false)
               setLyricsFilename(`LRCLIB · ${result.trackName} — ${result.artistName}`)
+              suggestMeta(result.trackName, result.artistName)
               setTranscriptionError('')
             }} />
 
@@ -925,9 +951,11 @@ function Editor({ onBack }) {
         <aside className="right-panel" aria-label="Inspecteur du studio">
           <div className="inspector-tabs" role="group" aria-label="Panneau de réglages">
             <button type="button" aria-pressed={inspectorTab === 'design'} onClick={() => setInspectorTab('design')}>Création</button>
+            <button type="button" aria-pressed={inspectorTab === 'stage'} onClick={() => setInspectorTab('stage')}>Mise en scène</button>
             <button type="button" aria-pressed={inspectorTab === 'project'} onClick={() => setInspectorTab('project')}>Projet & export</button>
           </div>
-          {inspectorTab === 'project' ? <div className="project-settings">            <h2>Projet & lecture</h2>
+          {inspectorTab === 'stage' ? <div className="project-settings"><StageEditor stage={stage} onChange={setStage} time={previewTime} getDuration={() => audioRef.current?.duration || 0} lyrics={syncData}
+            onSeek={seconds => { if (audioRef.current) audioRef.current.currentTime = seconds }} /></div> : inspectorTab === 'project' ? <div className="project-settings">            <h2>Projet & lecture</h2>
             <button className="outline-btn" style={{ width: '100%', marginBottom: '20px' }} onClick={() => setShowSetup(true)}>
               Modifier Fichier / Paroles
             </button>
@@ -937,14 +965,22 @@ function Editor({ onBack }) {
               <fieldset className="preview-highlight-settings" disabled={isSaving}>
                 <legend>{externalSource ? 'Enregistrer le projet Spotify' : 'Enregistrer la musique et le JSON'}</legend>
                 <>
+                <label htmlFor="song-title">Titre</label>
+                <input id="song-title" type="text" maxLength={200} value={shownTitle} placeholder={(externalSource ? '' : songMetaFromName(audioFile?.name).title) || 'Titre de la chanson'}
+                  onChange={event => { metaEdited.current = true; setSongTitle(event.target.value) }} />
+                <label htmlFor="song-artist">Artiste</label>
+                <input id="song-artist" type="text" maxLength={200} value={shownArtist} placeholder={(externalSource ? '' : songMetaFromName(audioFile?.name).artist) || 'Nom de l’artiste'}
+                  onChange={event => { metaEdited.current = true; setSongArtist(event.target.value) }} />
                 <label htmlFor="save-destination">Destination</label>
                 <select id="save-destination" value={saveDestination} onChange={event => { setSaveDestination(event.target.value); setSaveNotice(''); setSaveError('') }}>
                   <option value="pc">Mon PC · ZIP (musique + JSON)</option>
                   <option value="home-assistant">Home Assistant · stockage média</option>
+                  <option value="nextcloud">Nextcloud · WebDAV</option>
                 </select>
                 {saveDestination === 'home-assistant' && <small>Musique limitée à 20 Mio. Le composant karaoke_storage doit être installé sur Home Assistant.</small>}
+                {saveDestination === 'nextcloud' && <small>Musique limitée à 20 Mio. Configurez Nextcloud dans les Paramètres (réseau local ou VPN, HTTP accepté).</small>}
                 <button className="btn-success" onClick={() => exportJSON()} style={{ width: '100%', marginTop: '12px' }}>
-                  {isSaving ? 'Enregistrement…' : saveDestination === 'pc' ? 'Télécharger sur mon PC' : 'Envoyer sur Home Assistant'}
+                  {isSaving ? 'Enregistrement…' : saveDestination === 'pc' ? 'Télécharger sur mon PC' : saveDestination === 'nextcloud' ? 'Envoyer sur Nextcloud' : 'Envoyer sur Home Assistant'}
                 </button>
                 </>
                 <button onClick={() => exportJSON(true)} style={{ width: '100%', marginTop: '8px' }}>Télécharger le JSON seul</button>
@@ -990,6 +1026,9 @@ function Editor({ onBack }) {
                 onIgnore={suggestion => setIgnoredAi(previous => new Set([...previous, `${ai.entries[selectedLineIndex].key}:${suggestion.id}`]))} />}
               <div className="selection-heading"><small>SÉLECTION</small><h3>Phrase {selectedLineIndex + 1}</h3><span>{syncData[selectedLineIndex].section || 'Sans section'} · {syncData[selectedLineIndex].start.toFixed(1)} s</span></div>
               <PresentationControls line={syncData[selectedLineIndex]} scope={presentationScope} onScopeChange={setPresentationScope} onChange={applyPresentation} />
+              <details className="inspector-section"><summary>Caler les mots (IA)</summary><div className="inspector-section-body">
+                <WordAlignPanel lines={syncData} selectedIndex={selectedLineIndex} audioFile={externalSource ? null : audioFile} onChange={setSyncData} />
+              </div></details>
               <details className="inspector-section"><summary>Texte & animations des mots</summary><div className="inspector-section-body">
               <LyricTextEditor key={selectedLineIndex} line={syncData[selectedLineIndex]} audioRef={audioRef} playbackTime={displayTime} onSelectGroup={setSelectedHiddenGroup} selectedGroup={selectedHiddenGroup} onCuePlayback={setCuePlaybackEnd}
                 lines={syncData} lineIndex={selectedLineIndex} onApplySignature={applySignature} onUndoSignature={undoSignature} canUndoSignature={Boolean(signatureUndo)}

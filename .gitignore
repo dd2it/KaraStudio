@@ -1,4 +1,4 @@
-﻿# Logs
+# Logs
 logs
 *.log
 npm-debug.log*
@@ -7,39 +7,50 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Dépendances & builds
-node_modules/
-dist/
-dist-ssr/
-
-# Variables d'environnement & secrets (JAMAIS commiter .env)
-.env
-*.local
-
-# Environnements virtuels Python & caches
-.venv/
-.venv-local/
-__pycache__/
-*.pyc
-
-# Caches applicatifs et IA
+node_modules
+dist
+dist-ssr
+.tmp-build-review/
+.playwright-cli/
 .ai-cache/
-.codegraph/
+*.local
+.env
+.venv-local/
 .tools/
-.tmp*
-.playwright*
-backups/
 
-# Médias lourds ou sous droits d'auteur
-*.mp3
-*.wav
-*.m4a
-*.flac
-*.lnk
-
-# Fichiers éditeurs & OS
+# Editor directories and files
 .vscode/*
 !.vscode/extensions.json
-.idea/
+.idea
 .DS_Store
-Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Environnements, caches et outils locaux
+.venv/
+__pycache__/
+.codegraph/
+.playwright-mcp/
+.tmp-ha-tests/
+
+# Médias et données lourdes (chansons, sauvegardes, archives)
+.level/
+backups/
+*.zip
+
+# Fichiers personnels et essais locaux (paroles, audits, raccourcis)
+*.lnk
+M-jha.txt
+erreur 404.txt
+karaoke_level.original.json
+timing-audit*.json
+*.log
+level/
+.claude/worktrees/
+home-assistant/checks/*.png

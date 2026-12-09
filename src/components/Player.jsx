@@ -9,6 +9,8 @@ import { Maximize, Minimize, ArrowLeft } from 'lucide-react'
 import AudioControls from './AudioControls'
 import LyricText from './LyricText'
 import ConcertScene from './ConcertScene'
+import StageLayer from './StageLayer'
+import useStageShake from '../useStageShake'
 import { getPlayerLines } from '../playerLines.mjs'
 import { quizAtTime, shuffledChoices, recordAnswer, lineQuestions } from '../quizState.mjs'
 import { prepareConcertAudio } from '../concertAudio.mjs'
@@ -21,9 +23,10 @@ import useCastPresenter from '../useCastPresenter'
 import SpotifyRemote from './SpotifyRemote'
 import { spotifyTime } from '../spotifyRemote.mjs'
 import useGamePointer from '../useGamePointer'
+import { sendAnswer } from '../partyClient.mjs'
 import '../concert.css'
 
-export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null, syncData: initialSyncData, followLive = false, onExit, exitLabel = "Retour à l’Éditeur" }) {
+export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null, syncData: initialSyncData, stage = null, followLive = false, onExit, exitLabel = "Retour à l’Éditeur", cast = null }) {
   const [followed, setFollowed] = useState(null)
   const [followNotice, setFollowNotice] = useState('')
   const [followRetry, setFollowRetry] = useState(0)
@@ -60,7 +63,7 @@ export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null
   const answered = useRef(new Set())
   const feedbackTimer = useRef(null)
   const [answers, setAnswers] = useState(new Set())
-  useCastPresenter(audioRef, syncData, { answers, external: Boolean(spotifyTrackId), remote: remoteMatches ? spotifyState : null })
+  useCastPresenter(audioRef, syncData, { answers, stage, external: Boolean(spotifyTrackId), remote: remoteMatches ? spotifyState : null, ...(cast ? { room: cast.room, presenter: cast.presenter } : {}) })
   const [score, setScore] = useState(0)
   const [showScore, setShowScore] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -80,6 +83,7 @@ export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null
   const next = syncData[displayed.next]
   const quiz = quizAtTime(syncData, time, answers)
   const total = questions.length
+  const shakeStyle = useStageShake(stage, time)
 
   useEffect(() => {
     const resize = () => setSize({ width: window.innerWidth, height: window.innerHeight })
@@ -145,6 +149,8 @@ export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null
     if (correct === null) return
     setAnswers(new Set(answered.current))
     if (correct) setScore(value => value + 1)
+    // On a TV evening the host is in the ranking too (best effort).
+    if (cast) sendAnswer(import.meta.env.BASE_URL, { role: 'host', room: cast.room, presenter: cast.presenter }, actual.key, choice).catch(() => {})
     setFeedback({ correct, answer: actual.answer, index: actual.key })
     clearTimeout(feedbackTimer.current)
     feedbackTimer.current = setTimeout(() => setFeedback(null), 1400)
@@ -158,6 +164,7 @@ export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null
       onPlay={() => setZenMode(true)}
       onPause={() => { setZenMode(false); setControlsVisible(true) }}
       onError={() => setError('Impossible de lire cette musique. Choisissez un fichier audio compatible.')} />}
+    <StageLayer className="stage-layer--back" stage={stage} time={time} />
     {!spotifyTrackId && <ConcertScene audioRef={audioRef} reducedMotion={reducedMotion} />}
     <div className="concert-shade" aria-hidden="true" />
     <div ref={cursorRef} className={`concert-game-cursor${pointerEnabled ? ' is-active' : ''}`} aria-hidden="true" />
@@ -187,7 +194,7 @@ export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null
         <button className="concert-button concert-primary" onClick={exit}>{exitLabel}</button>
       </motion.div>
     </main> : <>
-      <main className="concert-stage">
+      <main className="concert-stage" style={shakeStyle}>
 
         <p className="concert-eyebrow">{current?.section || 'À VOUS DE CHANTER'}</p>
         {current ? <div className="concert-lyrics" key={displayed.current}>

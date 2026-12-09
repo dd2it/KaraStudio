@@ -4,6 +4,62 @@ Application web de karaoké moderne avec synchronisation audio temps réel, anim
 
 ---
 
+## Soirée : écran TV et téléphones
+
+1. Sur la télé (ou un PC branché dessus), ouvrez **Écran TV** : un QR code s'affiche.
+2. Le **premier téléphone** qui le scanne devient la télécommande. Il propose de connecter Spotify, puis revient automatiquement sur la télé.
+3. Les **téléphones suivants** rejoignent la partie avec un pseudo : ils répondent aux quiz « mot caché » pendant les chansons et proposent des musiques que l'hôte accepte ou refuse. La télé affiche « À suivre » et le classement.
+
+L'adresse utilisée dans les QR codes est `PUBLIC_ORIGIN` (Paramètres → Adresse publique), par exemple `https://karaoke.mondomaine.fr`.
+
+## Spotify
+
+Créez une application sur le [tableau de bord Spotify Developer](https://developer.spotify.com/dashboard), puis :
+
+1. Ajoutez comme *Redirect URI* l'adresse affichée dans Paramètres → Spotify Connect (elle se termine par `/dev/`). Spotify exige HTTPS, ou `http://127.0.0.1` sur la machine elle-même.
+2. Collez le Client ID dans les Paramètres et cliquez sur « Enregistrer la configuration serveur » : la télé et les téléphones le reçoivent automatiquement. Aucun Client Secret n'est nécessaire (PKCE).
+
+## Installer l'appli (PWA)
+
+Ouvrez le karaoké en HTTPS sur le téléphone, la tablette ou la télé, puis « Installer l'application » (Android, Chrome, Edge) ou Partager → « Sur l'écran d'accueil » (iPhone, iPad). L'appli s'ouvre en plein écran. Les parties, quiz et scores ne sont jamais mis en cache ; quand une nouvelle version est publiée, un bandeau propose la mise à jour sans couper la chanson en cours.
+
+## Déployer le serveur (Windows, Linux, macOS, Raspberry Pi, Android)
+
+Le serveur est en Node.js : il tourne partout où Node 20+ s'installe, y compris un Raspberry Pi, un NAS ou une tablette Android avec [Termux](https://termux.dev) (`pkg install nodejs`). Un iPad ne peut pas servir de serveur, mais peut l'utiliser comme écran ou télécommande.
+
+```bash
+git clone https://github.com/dd2t1/KaraStudio.git
+cd KaraStudio
+cp .env.example .env      # puis adaptez PUBLIC_ORIGIN, SPOTIFY_CLIENT_ID…
+npm ci
+npm run build
+npm start                 # http://<adresse-de-la-machine>:8787/dev/
+```
+
+`npm start` sert l'interface compilée et l'API sur un seul port (`PORT`, 8787 par défaut), ouvert au réseau local (`HOST=0.0.0.0`). Pour les téléphones, placez de préférence un reverse proxy HTTPS devant (Caddy, Nginx, Traefik…) : HTTPS est requis par Spotify et pour installer la PWA. Le chemin `/dev/` peut être transmis tel quel ou retiré par le proxy. Si le proxy n'est pas sur la même machine, indiquez son adresse dans `TRUST_PROXY`.
+
+Pour le garder allumé sous Linux, un service systemd suffit :
+
+```ini
+[Service]
+WorkingDirectory=/opt/KaraStudio
+ExecStart=/usr/bin/npm start
+Restart=on-failure
+Environment=NODE_ENV=production
+```
+
+Les parties optionnelles restent séparées : transcription locale (Python, Faster-Whisper), aide IA (LM Studio ou API compatible OpenAI) et le modèle Laya (`@receptron/laya`, installé seulement si le dossier `../laya` existe).
+
+## Stockage Nextcloud
+
+Dans l'éditeur, choisissez **Nextcloud · WebDAV** comme destination ; la page Jouer liste les musiques de Nextcloud et de Home Assistant. Rien à installer côté Nextcloud : le serveur du karaoké parle WebDAV, le navigateur ne contacte jamais Nextcloud.
+
+1. Dans Nextcloud : Paramètres → Sécurité → Appareils et sessions, créez un mot de passe d'application.
+2. Dans Paramètres du karaoké (ou dans `.env`) : `NEXTCLOUD_URL`, `NEXTCLOUD_USER`, `NEXTCLOUD_APP_PASSWORD`, et si besoin `NEXTCLOUD_FOLDER` (défaut `Karaoke`). Redémarrez l'API après une modification manuelle du `.env`.
+3. Ajoutez l'adresse utilisée aux `trusted_domains` de Nextcloud.
+
+HTTP est accepté uniquement vers une adresse locale ou VPN ; une adresse publique en HTTP est refusée (`NEXTCLOUD_ALLOW_INSECURE_HTTP=true` pour forcer). Sans HTTPS, le mot de passe d'application circule en clair sur le réseau local : réservez cette configuration à un réseau de confiance ou au VPN. Chaque projet est stocké dans `<dossier>/<identifiant>/` avec `niveau.json` et `musique.<ext>` (20 Mio maximum).
+
 ## Démarrage rapide
 
 ### 1. Prérequis
@@ -171,6 +227,8 @@ avant d’exporter.
 ---
 
 ## Licence
+
+L'effet « verre liquide » réutilise [liquid-glass-webgpu](liquid-glass-webgpu-main/) (licence MIT, © arya3d), dont la licence est conservée dans son dossier.
 
 Ce projet est distribué sous licence **GNU Affero General Public License v3.0 (AGPL-3.0)**. Consultez le fichier `LICENSE` pour plus de détails.
 

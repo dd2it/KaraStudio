@@ -989,3 +989,8 @@ label[for="section-regex"] { margin-top: 12px; font-size: .85rem; }
     border-top: 1px solid var(--glass-border);
   }
 }
+
+/* PWA: new version banner */
+.pwa-update { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 10000; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 18px; border-radius: 999px; background: rgba(18, 8, 31, .95); border: 1px solid rgba(255, 45, 149, .6); color: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, .5); font-size: .95rem; max-width: calc(100vw - 24px); }
+.pwa-update-apply { border: 0; border-radius: 999px; padding: 8px 16px; background: #ff2d95; color: #fff; font-weight: 700; cursor: pointer; }
+.pwa-update-later { border: 0; background: transparent; color: #b4bac3; font-size: 1rem; cursor: pointer; padding: 6px; }

@@ -8,7 +8,7 @@ import tempfile
 from uuid import uuid4
 
 MAX_AUDIO = 20 * 1024 * 1024
-MAX_PROJECT = 2 * 1024 * 1024
+MAX_PROJECT = 8 * 1024 * 1024  # le JSON peut embarquer les photos de la mise en scène
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac", ".opus", ".webm"}
 
 

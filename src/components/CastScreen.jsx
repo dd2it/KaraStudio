@@ -1,17 +1,22 @@
 import { lyricPresentation, lyricTransition } from '../lyricPresentation.mjs'
 import '../lyricPresentation.css'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import LyricText from './LyricText'
 import { getPlayerLines } from '../playerLines.mjs'
 import { lineQuestions } from '../quizState.mjs'
 import { lineAnimationStyle } from '../animationPresets.mjs'
 import { castTime } from '../castClock.mjs'
+import StageLayer from './StageLayer'
+import useStageShake from '../useStageShake'
 import '../castScreen.css'
 
-export default function CastScreen() {
+export default function CastScreen({ room: roomProp = null, embedded = false, onSnapshot } = {}) {
   const [sample, setSample] = useState(null)
   const [now, setNow] = useState(0)
-  const room = new URLSearchParams(location.search).get('room')
+  const [stage, setStage] = useState(null)
+  const onSnapshotRef = useRef(onSnapshot)
+  useEffect(() => { onSnapshotRef.current = onSnapshot }, [onSnapshot])
+  const room = roomProp || new URLSearchParams(location.search).get('room')
   useEffect(() => {
     if (!room) return
     let stopped = false, timer
@@ -21,7 +26,7 @@ export default function CastScreen() {
         const response = await fetch(`${import.meta.env.BASE_URL}api/cast/${encodeURIComponent(room)}`, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
         if (response.ok) {
           const snapshot = await response.json()
-          if (!stopped) setSample({ snapshot, received: performance.now(), latency: (performance.now() - start) / 2 })
+          if (!stopped) { setSample({ snapshot, received: performance.now(), latency: (performance.now() - start) / 2 }); onSnapshotRef.current?.(snapshot) }
         }
       } catch { /* The last state stays visible; stale playback is never advanced. */ }
       if (!stopped) timer = setTimeout(poll, 150)
@@ -29,15 +34,27 @@ export default function CastScreen() {
     void poll()
     return () => { stopped = true; clearTimeout(timer) }
   }, [room])
+  const stageRev = sample?.snapshot?.stageRev || 0
+  useEffect(() => {
+    if (!room || !stageRev) return
+    const controller = new AbortController()
+    fetch(`${import.meta.env.BASE_URL}api/cast/${encodeURIComponent(room)}/stage`, { cache: 'no-store', signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(body => { if (body && !controller.signal.aborted) setStage(body.stage) })
+      .catch(() => { /* Sans mise en scène, les paroles restent affichées. */ })
+    return () => controller.abort()
+  }, [room, stageRev])
+  const activeStage = stageRev ? stage : null
+  const shakeStyle = useStageShake(activeStage, sample ? castTime(sample.snapshot, Math.max(0, now - sample.received), sample.latency).time : 0)
   useEffect(() => {
     let frame
     const tick = () => { setNow(performance.now()); frame = requestAnimationFrame(tick) }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [])
-  if (!sample) return <main className="cast-screen"><p className="cast-notice">{room ? 'En attente des paroles… Lancez la musique dans Home Assistant.' : 'Lancez le Cast depuis le panneau Karaoké de Home Assistant.'}</p></main>
+  if (!sample) return embedded ? null : <main className="cast-screen"><p className="cast-notice">{room ? 'En attente des paroles… Lancez la musique dans Home Assistant.' : 'Lancez le Cast depuis le panneau Karaoké de Home Assistant.'}</p></main>
   const { snapshot } = sample
-  const { time, stale } = castTime(snapshot, Math.max(0, now - sample.received), sample.latency)
+  const { time, stale, estimated } = castTime(snapshot, Math.max(0, now - sample.received), sample.latency)
   const lines = getPlayerLines(snapshot.lyrics, time)
   const render = index => {
     const line = snapshot.lyrics[index]
@@ -47,10 +64,15 @@ export default function CastScreen() {
       <LyricText text={line.text} time={time - line.start} hiddenGroups={hidden} animationProfiles={line.animationProfiles} />
     </div></div>
   }
-  return <main className="cast-screen">
-    {stale ? <p className="cast-notice">Synchronisation interrompue — reprenez l’aperçu dans Home Assistant.</p> : snapshot.ended ? null : <>
-      <section className="cast-current">{render(lines.current)}</section>
-      <section className="cast-next">{render(lines.next)}</section>
+  const Root = embedded ? 'div' : 'main'
+  return <Root className="cast-screen">
+    <StageLayer stage={activeStage} time={time} />
+    {estimated && <p className="cast-estimated" role="status">Téléphone hôte en arrière-plan : paroles calées sur Spotify jusqu’à la fin du morceau.</p>}
+    {stale ? <p className="cast-notice">{embedded
+      ? 'Synchronisation interrompue — rouvrez la télécommande sur le téléphone hôte.'
+      : 'Synchronisation interrompue — reprenez l’aperçu dans Home Assistant.'}</p> : snapshot.ended ? null : <>
+      <section className="cast-current" style={shakeStyle}>{render(lines.current)}</section>
+      <section className="cast-next" style={shakeStyle}>{render(lines.next)}</section>
     </>}
-  </main>
+  </Root>
 }

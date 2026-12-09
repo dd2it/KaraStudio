@@ -1,12 +1,15 @@
 import { loadLaunchSong } from '../songLaunch.mjs'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Player from './Player'
 import SongSearch from './SongSearch'
 import { parsePlayLevel } from '../playLevel.mjs'
+import { parseStage } from '../stage.mjs'
 import { spotifyTrackId as parseSpotifyTrackId } from '../spotifyRemote.mjs'
 
-export default function PlaySetup({ onBack }) {
+export default function PlaySetup({ onBack, castRoom = null, castPresenter = null, castCode = null, header = null }) {
+  const cast = useMemo(() => castRoom && castPresenter ? { room: castRoom, presenter: castPresenter, code: castCode } : null, [castRoom, castPresenter, castCode])
   const [audioSrc, setAudioSrc] = useState('')
+  const [stage, setStage] = useState(null)
   const [lyrics, setLyrics] = useState([])
   const [levelName, setLevelName] = useState('')
   const [spotifyTrackId, setSpotifyTrackId] = useState(null)
@@ -27,11 +30,25 @@ export default function PlaySetup({ onBack }) {
       setLibraryLoading(true)
       setLibraryError('')
       try {
-        const response = await fetch(`${import.meta.env.BASE_URL}api/home-assistant/projects`, { signal: controller.signal })
-        const data = await response.json()
-        if (!response.ok) throw new Error(data.error || 'Impossible de charger la bibliothèque Home Assistant.')
-        if (!Array.isArray(data.projects)) throw new Error('Réponse de la bibliothèque invalide.')
-        setSongs(data.projects)
+        const providers = [['home-assistant', 'Home Assistant'], ['nextcloud', 'Nextcloud']]
+        const results = await Promise.all(providers.map(async ([provider, label]) => {
+          try {
+            const response = await fetch(`${import.meta.env.BASE_URL}api/${provider}/projects`, { signal: controller.signal })
+            const data = await response.json()
+            // A provider that is simply not configured stays silent.
+            if (response.status === 503 && /^Ajoutez /.test(data.error || '')) return { songs: [], notConfigured: true }
+            if (!response.ok) throw new Error(data.error || `Impossible de charger la bibliothèque ${label}.`)
+            if (!Array.isArray(data.projects)) throw new Error('Réponse de la bibliothèque invalide.')
+            return { songs: data.projects.map(song => ({ ...song, provider, label })) }
+          } catch (error) {
+            if (controller.signal.aborted) throw error
+            return { songs: [], error: `${label} : ${error.message}` }
+          }
+        }))
+        setSongs(results.flatMap(item => item.songs))
+        const problems = results.filter(item => item.error).map(item => item.error)
+        if (problems.length) setLibraryError(problems.join(' '))
+        else if (results.every(item => item.notConfigured)) setLibraryError('Aucun stockage configuré. Ajoutez Home Assistant ou Nextcloud dans les Paramètres.')
       } catch (error) {
         if (!controller.signal.aborted) setLibraryError(error.message)
       } finally { if (!controller.signal.aborted) setLibraryLoading(false) }
@@ -42,6 +59,15 @@ export default function PlaySetup({ onBack }) {
 
   useEffect(() => () => { importVersion.current += 1 }, [])
 
+  // The host party panel launches an accepted library proposal.
+  const selectSongRef = useRef(null)
+  useEffect(() => {
+    if (!cast) return
+    const play = event => { void selectSongRef.current?.({ id: event.detail.projectId, title: event.detail.title }, true) }
+    window.addEventListener('karaoke:play-song', play)
+    return () => window.removeEventListener('karaoke:play-song', play)
+  }, [cast])
+
   const selectSong = async (song, launch = false) => {
     const version = ++importVersion.current
     setIsLoading(true)
@@ -50,9 +76,10 @@ export default function PlaySetup({ onBack }) {
     setLyrics([])
     setLevelName('')
     setSpotifyTrackId(null)
-    setSelectedSong(song.id)
+    setStage(null)
+    setSelectedSong(`${song.provider || 'home-assistant'}:${song.id}`)
     try {
-      const base = `${import.meta.env.BASE_URL}api/home-assistant/projects/${encodeURIComponent(song.id)}`
+      const base = `${import.meta.env.BASE_URL}api/${song.provider || 'home-assistant'}/projects/${encodeURIComponent(song.id)}`
       const projectResponse = await fetch(`${base}/project`)
       if (!projectResponse.ok) throw new Error('Ce morceau est inaccessible. Actualisez la bibliothèque.')
       const projectText = await projectResponse.text()
@@ -66,12 +93,15 @@ export default function PlaySetup({ onBack }) {
       if (audio) setAudioSrc(URL.createObjectURL(audio))
       setSpotifyTrackId(trackId)
       setLyrics(parsed)
+      setStage(parseStage(project))
       setLevelName(song.title)
       if (launch) setIsPlaying(true)
     } catch (error) {
       if (version === importVersion.current) setError(error.message)
     } finally { if (version === importVersion.current) setIsLoading(false) }
   }
+
+  useEffect(() => { selectSongRef.current = selectSong })
 
   useEffect(() => {
     const params = new URLSearchParams(location.search)
@@ -97,6 +127,7 @@ export default function PlaySetup({ onBack }) {
     if (!file) return
     const version = ++importVersion.current
     setSelectedSong('')
+    setStage(null)
     setLyrics([])
     setLevelName('')
     setSpotifyTrackId(null)
@@ -108,6 +139,7 @@ export default function PlaySetup({ onBack }) {
       const trackId = parseSpotifyTrackId(JSON.parse(source).songInfo?.spotifyTrackId || '')
       if (version !== importVersion.current) return
       setLyrics(parsed)
+      setStage(parseStage(source))
       setSpotifyTrackId(trackId)
       setLevelName(file.name)
     } catch (error) {
@@ -118,7 +150,7 @@ export default function PlaySetup({ onBack }) {
   }
 
   if (isPlaying) {
-    return <Player followLive={followLive} audioSrc={audioSrc} spotifyTrackId={spotifyTrackId} syncData={lyrics} onExit={() => { setIsPlaying(false); setFollowLive(false) }} exitLabel="Retour aux chansons" />
+    return <Player followLive={followLive} audioSrc={audioSrc} spotifyTrackId={spotifyTrackId} syncData={lyrics} stage={stage} cast={cast} onExit={() => { setIsPlaying(false); setFollowLive(false) }} exitLabel="Retour aux chansons" />
   }
 
   return (
@@ -126,6 +158,7 @@ export default function PlaySetup({ onBack }) {
       <div className="bg-glow" />
       <div className="scanlines" />
       <section className="menu-content glass-panel play-setup">
+        {header}
         <h1>Jouer au karaoké</h1>
         <p>Choisissez un morceau enregistré dans Home Assistant ou importez votre musique et ses paroles.</p>
         <SongSearch onJoin={() => {
@@ -139,16 +172,16 @@ export default function PlaySetup({ onBack }) {
           setIsPlaying(true)
         }} busy={isLoading} onLaunch={result => selectSong({ id: result.project_id, title: result.title }, true)} />
         <section className="saved-song-library" aria-labelledby="saved-songs-title">
-          <div className="saved-song-heading"><h2 id="saved-songs-title">Musiques Home Assistant</h2>
+          <div className="saved-song-heading"><h2 id="saved-songs-title">Musiques enregistrées</h2>
             <button className="neon-btn outline-btn" disabled={libraryLoading} onClick={() => setLibraryVersion(value => value + 1)}>Actualiser</button>
           </div>
-          {libraryLoading ? <p role="status">Chargement des musiques…</p> : libraryError ? <p role="alert">{libraryError}</p> : !songs.length ? <p>Aucune musique enregistrée. Envoyez un morceau depuis « Créer / Éditer » vers Home Assistant.</p> :
-            <ul className="saved-song-list">{songs.map(song => <li key={song.id}>
-              <span>{song.title}</span>
-              <button className="neon-btn outline-btn" aria-pressed={selectedSong === song.id} onClick={() => selectSong(song)}>
-                {selectedSong === song.id ? (isLoading ? 'Chargement…' : 'Sélectionné') : 'Choisir'}
+          {libraryLoading ? <p role="status">Chargement des musiques…</p> : <>{libraryError && <p role="alert">{libraryError}</p>}{!songs.length ? !libraryError && <p>Aucune musique enregistrée. Envoyez un morceau depuis « Créer / Éditer » vers Home Assistant ou Nextcloud.</p> :
+            <ul className="saved-song-list">{songs.map(song => <li key={`${song.provider}:${song.id}`}>
+              <span>{song.title} <small>· {song.label}</small></span>
+              <button className="neon-btn outline-btn" aria-pressed={selectedSong === `${song.provider}:${song.id}`} onClick={() => selectSong(song)}>
+                {selectedSong === `${song.provider}:${song.id}` ? (isLoading ? 'Chargement…' : 'Sélectionné') : 'Choisir'}
               </button>
-            </li>)}</ul>}
+            </li>)}</ul>}</>}
         </section>
         <h2>Importer depuis cet appareil</h2>
         <div className="input-group">

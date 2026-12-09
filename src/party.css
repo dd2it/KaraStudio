@@ -1,0 +1,77 @@
+/* TV pairing, guest phones and host party panel. Uses the theme variables. */
+
+/* --- TV pairing screen --- */
+.cast-display .cast-pair { display: flex; flex-direction: column; align-items: center; gap: 1.2rem; max-width: 900px; }
+.cast-display .cast-pair .cast-notice { font-size: clamp(24px, 3.2vw, 52px); color: var(--text, #fff); font-weight: 700; margin: 0; }
+.cast-display .local-qr { margin: 0 !important; }
+.cast-display .local-qr > div { display: inline-block; background: #fff; padding: 12px; border-radius: 16px; line-height: 0; }
+.cast-display .local-qr-caption { margin: .4em 0 0; font-size: 14px; color: var(--muted-text, #b4bac3); overflow-wrap: anywhere; }
+.party-tv-join .local-qr-caption { display: none; }
+.party-tv-join .local-qr > div { padding: 8px; border-radius: 10px; }
+.cast-device-code { font-size: clamp(40px, 6vw, 96px); font-weight: 800; letter-spacing: 0.2em; margin: 0; color: var(--secondary, #00e5ff); }
+.cast-pair-help { font-size: clamp(18px, 2vw, 30px); color: var(--muted-text, #b4bac3); margin: 0; }
+.cast-pair-actions { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+.cast-linked { position: fixed; bottom: 2vh; left: 2vw; margin: 0; font-size: 18px; color: var(--muted-text, #b4bac3); z-index: 2; }
+.cast-linked button { margin-left: .6em; background: transparent; color: inherit; border: 1px solid currentColor; border-radius: 999px; padding: .2em .8em; cursor: pointer; }
+
+/* --- TV party overlay (readable from the sofa) --- */
+.party-tv-join { position: fixed; top: 3vh; right: 2vw; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: .4rem;
+  background: rgba(5, 6, 15, .72); border: 1px solid var(--glass-border, rgba(0,229,255,.3)); border-radius: 18px; padding: 12px; }
+.party-tv-join p { margin: 0; font-size: 18px; font-weight: 700; color: var(--text, #fff); }
+.party-tv-next { position: fixed; top: 3vh; left: 2vw; z-index: 3; text-align: left; max-width: 34vw;
+  background: rgba(5, 6, 15, .72); border: 1px solid var(--glass-border, rgba(0,229,255,.3)); border-radius: 18px; padding: 14px 20px; }
+.party-tv-next h2, .party-tv-ranking h2 { margin: 0 0 .4em; font-size: clamp(20px, 2vw, 32px); color: var(--secondary, #00e5ff); }
+.party-tv-next ol { margin: 0; padding-left: 1.3em; font-size: clamp(18px, 1.8vw, 28px); }
+.party-tv-next small { color: var(--muted-text, #b4bac3); }
+.party-tv-next p { margin: .4em 0 0; color: var(--muted-text, #b4bac3); font-size: 18px; }
+.party-tv-ranking { position: fixed; bottom: 8vh; left: 50%; transform: translateX(-50%); z-index: 3; min-width: min(560px, 80vw);
+  background: rgba(5, 6, 15, .85); border: 1px solid var(--glass-border, rgba(0,229,255,.3)); border-radius: 22px; padding: 18px 28px; }
+.party-tv-ranking ol { list-style: none; margin: 0; padding: 0; font-size: clamp(22px, 2.4vw, 38px); }
+.party-tv-ranking li { display: flex; justify-content: space-between; gap: 2em; padding: .15em 0; }
+.party-tv-ranking li:first-child { color: var(--primary, #ff2e93); font-weight: 800; }
+
+/* Waiting screen (no song): upcoming songs and ranking sit under the QR code, in the flow. */
+.party-tv-board { display: contents; }
+.cast-idle .party-tv-board { display: flex; gap: 2vw; justify-content: center; align-items: flex-start; flex-wrap: wrap; margin-top: 2vh; }
+.cast-idle .party-tv-next, .cast-idle .party-tv-ranking { position: static; transform: none; max-width: none; min-width: 0; }
+.cast-idle .cast-pair { gap: .8rem; }
+@media (max-height: 760px) { .cast-idle .cast-pair .cast-device-code { font-size: clamp(32px, 5vw, 64px); } }
+
+/* --- Phones --- */
+.party-phone { min-height: 100dvh; box-sizing: border-box; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); color: var(--text, #fff);
+  background: var(--theme-background, #05060f); font-family: var(--theme-font, system-ui, sans-serif); }
+.phone-link.party-phone { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 1rem; }
+.party-phone h1 { margin: 0; font-size: 1.8rem; }
+.party-phone h2 { font-size: 1.1rem; margin: 1.4rem 0 .6rem; color: var(--secondary, #00e5ff); }
+.party-join { display: flex; flex-direction: column; gap: .8rem; width: min(100%, 360px); text-align: left; }
+.party-error { color: #ff8fa3; }
+.party-notice { color: var(--secondary, #00e5ff); }
+.party-guest-header { display: flex; justify-content: space-between; align-items: center; font-size: 1.2rem; font-weight: 700; }
+.party-score { color: var(--primary, #ff2e93); }
+.party-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+.party-tabs button { min-height: 48px; border-radius: 14px; border: 1px solid var(--glass-border, rgba(0,229,255,.3)); background: var(--control-bg, #000);
+  color: var(--text, #fff); font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+.party-tabs button[aria-pressed='true'] { background: var(--primary, #ff2e93); color: var(--primary-text, #12000a); border-color: transparent; }
+.party-quiz { text-align: center; }
+.party-quiz-title { font-size: 1.4rem; font-weight: 700; }
+.party-countdown { font-size: 2.6rem; font-weight: 800; color: var(--secondary, #00e5ff); margin: .2em 0; }
+.party-choices { display: grid; gap: 12px; }
+.party-choice { min-height: 64px; font-size: 1.3rem; width: 100%; }
+.party-choice[data-result='correct'] { background: #1f9d55; color: #fff; }
+.party-choice[data-result='wrong'] { background: #b3261e; color: #fff; }
+.party-feedback { font-size: 1.2rem; font-weight: 700; }
+.party-waiting { color: var(--muted-text, #b4bac3); font-size: 1.15rem; margin-top: 3rem; }
+.party-library, .party-mine, .party-proposals, .party-ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.party-library li, .party-mine li, .party-proposals li, .party-ranking li { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--surface, rgba(20,21,29,.82)); border-radius: 12px; padding: 10px 12px; }
+.party-library li span, .party-proposals li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.party-mine small, .party-proposals small { color: var(--muted-text, #b4bac3); }
+.party-free { display: grid; gap: 8px; }
+.party-host { margin: 0 0 1.5rem; padding: 12px 14px; border-radius: 18px; text-align: left; }
+.party-host-toggle { all: unset; cursor: pointer; display: block; width: 100%; }
+.party-host > h2 { margin: 0; font-size: 1.05rem; color: var(--secondary, #00e5ff); }
+.party-host h3 { font-size: .95rem; margin: 1rem 0 .5rem; color: var(--muted-text, #b4bac3); }
+.party-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.party-switches { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: .95rem; }
+.party-ranking li span:first-child { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .party-phone * { transition: none !important; } }

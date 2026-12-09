@@ -4,19 +4,32 @@ import useDiagnosticPreference, { setLocalDiagnostics } from '../diagnosticPrefe
 import useLyricsLabPreference, { setLyricsLab } from '../lyricsLabPreference'
 import useTvMode, { setTvMode } from '../tvMode.js'
 import ThemeSelector from './ThemeSelector'
+import { setCachedServerConfig } from '../usePublicOrigin'
+import { CLIENT_KEY, spotifyRedirectIssue, spotifyRedirectUri, validClientId } from '../spotifyAuth.mjs'
+
+const tvCode = (() => {
+  const code = (new URLSearchParams(location.search).get('tv') || '').toUpperCase()
+  return /^[A-Z0-9]{6}$/.test(code) ? code : ''
+})()
+const tvUrl = `${import.meta.env.BASE_URL}?action=control&tv=${tvCode}`
 
 function Settings({ onBack }) {
   const aiAssistance = useAiPreference()
   const diagnostics = useDiagnosticPreference()
   const lyricsLab = useLyricsLabPreference()
   const tvMode = useTvMode()
-  const [spotifyClientId, setSpotifyClientId] = useState(() => localStorage.getItem('karaoke.spotify.client') || '')
-  const spotifyRedirectUri = `${location.origin}${location.pathname}`
+  const [spotifyClientId, setSpotifyClientId] = useState(() => localStorage.getItem(CLIENT_KEY) || '')
+  const redirectUri = spotifyRedirectUri(location.origin, import.meta.env.BASE_URL)
 
   // Configuration serveur (.env)
   const [hassUrl, setHassUrl] = useState('')
   const [hassToken, setHassToken] = useState('')
   const [hasServerHassToken, setHasServerHassToken] = useState(false)
+  const [ncUrl, setNcUrl] = useState('')
+  const [ncUser, setNcUser] = useState('')
+  const [ncFolder, setNcFolder] = useState('')
+  const [ncPassword, setNcPassword] = useState('')
+  const [hasServerNcPassword, setHasServerNcPassword] = useState(false)
   const [openaiApiKey, setOpenaiApiKey] = useState('')
   const [hasServerOpenaiApiKey, setHasServerOpenaiApiKey] = useState(false)
   const [openaiBaseUrl, setOpenaiBaseUrl] = useState('')
@@ -24,8 +37,10 @@ function Settings({ onBack }) {
   const [transcriptionProvider, setTranscriptionProvider] = useState('local')
   const [localWhisperModel, setLocalWhisperModel] = useState('large-v3')
   const [aiQcmEvery, setAiQcmEvery] = useState('4')
+  const [publicOrigin, setPublicOrigin] = useState('')
 
   const [loadingConfig, setLoadingConfig] = useState(true)
+  const [configLoaded, setConfigLoaded] = useState(false)
   const [savingConfig, setSavingConfig] = useState(false)
   const [saveStatus, setSaveStatus] = useState({ type: '', message: '' })
 
@@ -39,12 +54,20 @@ function Settings({ onBack }) {
         if (cancelled) return
         setHassUrl(data.hassUrl || '')
         setHasServerHassToken(Boolean(data.hasHassToken))
+        setNcUrl(data.nextcloudUrl || '')
+        setNcUser(data.nextcloudUser || '')
+        setNcFolder(data.nextcloudFolder || '')
+        setHasServerNcPassword(Boolean(data.hasNextcloudPassword))
+        setHasServerNcPassword(Boolean(data.hasNextcloudPassword))
         setHasServerOpenaiApiKey(Boolean(data.hasOpenaiApiKey))
         setOpenaiBaseUrl(data.openaiBaseUrl || '')
         setOpenaiModel(data.openaiModel || '')
         setTranscriptionProvider(data.transcriptionProvider || 'local')
         setLocalWhisperModel(data.localWhisperModel || 'large-v3')
         setAiQcmEvery(data.aiQcmEvery || '4')
+        setPublicOrigin(data.publicOrigin || '')
+        if (!localStorage.getItem(CLIENT_KEY) && data.spotifyClientId) setSpotifyClientId(data.spotifyClientId)
+        setConfigLoaded(true)
       } catch {
         if (!cancelled) setSaveStatus({ type: 'error', message: 'API locale non connectée ou configuration indisponible.' })
       } finally {
@@ -62,13 +85,20 @@ function Settings({ onBack }) {
     try {
       const payload = {
         hassUrl,
+        nextcloudUrl: ncUrl,
+        nextcloudUser: ncUser,
+        nextcloudFolder: ncFolder,
         openaiBaseUrl,
         openaiModel,
         transcriptionProvider,
         localWhisperModel,
         aiQcmEvery,
+        publicOrigin,
       }
+      // Never wipe the server value when the configuration could not be read first.
+      if (validClientId(spotifyClientId) || (configLoaded && !spotifyClientId)) payload.spotifyClientId = spotifyClientId
       if (hassToken.trim()) payload.hassToken = hassToken.trim()
+      if (ncPassword.trim()) payload.nextcloudPassword = ncPassword.trim()
       if (openaiApiKey.trim()) payload.openaiApiKey = openaiApiKey.trim()
 
       const res = await fetch(`${import.meta.env.BASE_URL}api/config`, {
@@ -82,12 +112,18 @@ function Settings({ onBack }) {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Erreur lors de la sauvegarde.')
       setHassToken('')
+      setNcPassword('')
       setOpenaiApiKey('')
       if (data.config) {
         setHasServerHassToken(Boolean(data.config.hasHassToken))
+        setHasServerNcPassword(Boolean(data.config.hasNextcloudPassword))
         setHasServerOpenaiApiKey(Boolean(data.config.hasOpenaiApiKey))
+        setPublicOrigin(data.config.publicOrigin || '')
+        setCachedServerConfig(data.config)
       }
       setSaveStatus({ type: 'success', message: 'Configuration enregistrée dans le fichier .env du serveur !' })
+      // Opened from the TV remote: go straight back to the TV once Spotify is configured.
+      if (tvCode && validClientId(spotifyClientId)) location.assign(tvUrl)
     } catch (err) {
       setSaveStatus({ type: 'error', message: err.message || 'Échec de la sauvegarde.' })
     } finally {
@@ -107,6 +143,7 @@ function Settings({ onBack }) {
 
       <div className="menu-content glass-panel" style={{ padding: 'clamp(18px, 4vw, 48px)', borderRadius: '2rem' }}>
         <h1 className="neon-title" style={{ fontSize: '2.5rem', color: '#e0b6ff' }}>Paramètres</h1>
+        {tvCode && <p role="status">Renseignez le Client ID Spotify puis enregistrez : vous reviendrez à la télé. <a href={tvUrl}>Revenir à la télé</a></p>}
         
         <div className="settings-options" style={{ marginTop: '2rem', textAlign: 'left', width: '100%' }}>
           <section className="settings-experimental" aria-labelledby="tv-settings-title">
@@ -115,6 +152,19 @@ function Settings({ onBack }) {
               <input type="checkbox" checked={tvMode} onChange={event => setTvMode(event.target.checked)} />
               <span><strong>Mode TV</strong><small>Remplace la saisie difficile par un QR code local, généré sur cet appareil. Désactivez-le pour retrouver l’éditeur ici.</small></span>
             </label>
+            <div className="input-group">
+              <label htmlFor="settings-public-origin">Adresse publique du karaoké (PUBLIC_ORIGIN)</label>
+              <input
+                id="settings-public-origin"
+                className="neon-input"
+                type="url"
+                value={publicOrigin}
+                onChange={e => setPublicOrigin(e.target.value)}
+                placeholder={location.origin}
+                aria-describedby="settings-public-origin-help"
+              />
+              <small id="settings-public-origin-help">Utilisée dans les QR codes et liens envoyés aux téléphones. Laissez vide pour utiliser l’adresse de cette page. Enregistrée sur le serveur.</small>
+            </div>
           </section>
 
           {/* Section Home Assistant */}
@@ -146,6 +196,28 @@ function Settings({ onBack }) {
                 autoComplete="off"
               />
               <small>Créez ce jeton dans votre profil utilisateur Home Assistant (en bas de page : Jetons d’accès longue durée). La clé reste sécurisée sur le serveur.</small>
+            </div>
+          </section>
+
+          {/* Section Nextcloud */}
+          <section className="settings-experimental" aria-labelledby="nextcloud-settings-title">
+            <h2 id="nextcloud-settings-title">Nextcloud</h2>
+            <p className="settings-description">
+              Stockage WebDAV pour les musiques et projets. L’adresse peut être en HTTP si Nextcloud n’est joignable que sur le réseau local ou par VPN.
+            </p>
+            <div className="input-group">
+              <label htmlFor="settings-nc-url">Adresse de Nextcloud (NEXTCLOUD_URL)</label>
+              <input id="settings-nc-url" className="neon-input" type="url" value={ncUrl} onChange={e => setNcUrl(e.target.value)} placeholder="http://192.168.1.10" />
+              <label htmlFor="settings-nc-user" style={{ marginTop: '12px' }}>Utilisateur (NEXTCLOUD_USER)</label>
+              <input id="settings-nc-user" className="neon-input" type="text" value={ncUser} onChange={e => setNcUser(e.target.value)} autoComplete="off" />
+              <label htmlFor="settings-nc-password" style={{ marginTop: '12px' }}>
+                Mot de passe d’application (NEXTCLOUD_APP_PASSWORD) {hasServerNcPassword && <span style={{ color: '#7edeee', fontSize: '0.8rem' }}>✓ Configuré sur le serveur</span>}
+              </label>
+              <input id="settings-nc-password" className="neon-input" type="password" value={ncPassword} onChange={e => setNcPassword(e.target.value)}
+                placeholder={hasServerNcPassword ? '•••••••••••• (laisser vide pour conserver)' : 'Collez le mot de passe d’application'} autoComplete="off" />
+              <label htmlFor="settings-nc-folder" style={{ marginTop: '12px' }}>Dossier (NEXTCLOUD_FOLDER)</label>
+              <input id="settings-nc-folder" className="neon-input" type="text" value={ncFolder} onChange={e => setNcFolder(e.target.value)} placeholder="Karaoke" />
+              <small>Créez le mot de passe dans Nextcloud : Paramètres → Sécurité → Appareils et sessions. Sans HTTPS, il circule en clair sur le réseau local : préférez le VPN, et ajoutez l’adresse aux trusted_domains de Nextcloud.</small>
             </div>
           </section>
 
@@ -263,11 +335,12 @@ function Settings({ onBack }) {
             <div className="input-group">
               <label htmlFor="settings-spotify-client-id">Client ID</label>
               <input id="settings-spotify-client-id" className="neon-input" value={spotifyClientId}
-                onChange={event => { const value = event.target.value.trim(); setSpotifyClientId(value); localStorage.setItem('karaoke.spotify.client', value) }}
-                placeholder="Client ID Spotify Developer" aria-invalid={Boolean(spotifyClientId && !/^[a-f0-9]{32}$/i.test(spotifyClientId))} />
+                onChange={event => { const value = event.target.value.trim(); setSpotifyClientId(value); if (validClientId(value)) localStorage.setItem(CLIENT_KEY, value); else if (!value) localStorage.removeItem(CLIENT_KEY) }}
+                placeholder="Client ID Spotify Developer" aria-invalid={Boolean(spotifyClientId && !validClientId(spotifyClientId))} />
               <label htmlFor="settings-spotify-redirect" style={{ marginTop: '12px' }}>Redirect URI à enregistrer</label>
-              <input id="settings-spotify-redirect" className="neon-input" value={spotifyRedirectUri} readOnly onFocus={event => event.target.select()} />
-              <small>Copiez cette adresse exacte dans Spotify Developer Dashboard. Aucun Client Secret n’est nécessaire avec la connexion PKCE utilisée ici.</small>
+              <input id="settings-spotify-redirect" className="neon-input" value={redirectUri} readOnly onFocus={event => event.target.select()} />
+              {spotifyRedirectIssue(location.origin) && <p role="alert">{spotifyRedirectIssue(location.origin)}</p>}
+              <small>Copiez cette adresse exacte dans Spotify Developer Dashboard (une par adresse d’accès : locale et publique). Aucun Client Secret n’est nécessaire avec la connexion PKCE. Le Client ID est enregistré sur le serveur avec le bouton « Enregistrer la configuration serveur » : la télé et les téléphones le reçoivent automatiquement.</small>
             </div>
           </section>
 

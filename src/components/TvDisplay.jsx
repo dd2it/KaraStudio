@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react'
 import CastScreen from './CastScreen'
 import LocalQrCode from './LocalQrCode'
+import PartyOverlay from './PartyOverlay'
+import '../party.css'
 import { createCastPair, castPairStatus, formatDeviceCode } from '../castPair.mjs'
 import { publicKaraokeUrl } from '../publicKaraokeUrl.mjs'
+import usePublicOrigin from '../usePublicOrigin'
 import { setTvMode } from '../tvMode.js'
 import '../castScreen.css'
 
 const storageKey = 'karaoke.cast.display'
 
 export default function TvDisplay({ onExit }) {
+  const publicOrigin = usePublicOrigin()
   const [pair, setPair] = useState(null)
   const [claimed, setClaimed] = useState(false)
   const [hasLyrics, setHasLyrics] = useState(false)
+  const [ended, setEnded] = useState(false)
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
 
@@ -61,21 +66,22 @@ export default function TvDisplay({ onExit }) {
     setTvMode(false)
     onExit?.()
   }
-  const controlUrl = pair ? publicKaraokeUrl('control', import.meta.env.BASE_URL, { code: pair.code }) : ''
+  const controlUrl = pair && publicOrigin.ready ? publicKaraokeUrl('control', import.meta.env.BASE_URL, { tv: pair.code }, publicOrigin.origin) : ''
 
-  return <main className="cast-screen cast-display">
-    {pair && <CastScreen room={pair.room} embedded onSnapshot={snapshot => setHasLyrics(Boolean(snapshot?.lyrics?.length))} />}
+  return <main className={`cast-screen cast-display${hasLyrics ? '' : ' cast-idle'}`}>
+    {pair && <CastScreen room={pair.room} embedded onSnapshot={snapshot => { setHasLyrics(Boolean(snapshot?.lyrics?.length)); setEnded(Boolean(snapshot?.ended)) }} />}
     {!hasLyrics && <section className="cast-pair" aria-label="Lier un téléphone">
-      <p className="cast-notice">{claimed ? 'Téléphone lié. Choisissez un morceau sur le téléphone.' : 'Scannez pour commander cette télé'}</p>
+      <p className="cast-notice">{claimed ? 'Télécommande liée. Choisissez un morceau sur le téléphone.' : 'Scannez pour commander cette télé'}</p>
       {controlUrl && <LocalQrCode value={controlUrl} label="Lien de commande" size={280} />}
       <p className="cast-device-code" aria-label="Code de la télé">{pair ? formatDeviceCode(pair.code) : '···· ··'}</p>
-      <p className="cast-pair-help">L’image reste ici. Le téléphone devient la télécommande.</p>
+      <p className="cast-pair-help">{claimed ? 'Les amis peuvent aussi scanner : ils répondent aux quiz et proposent des musiques.' : 'L’image reste ici. Le premier téléphone devient la télécommande, les suivants rejoignent la soirée.'}</p>
       {error && <p role="alert">{error}</p>}
       <div className="cast-pair-actions">
         <button type="button" className="neon-btn outline-btn" onClick={reset}>Nouveau code</button>
         <button type="button" className="neon-btn outline-btn" onClick={leave}>Quitter l’écran</button>
       </div>
     </section>}
+    {pair && claimed && <PartyOverlay room={pair.room} joinUrl={hasLyrics ? controlUrl : ''} showRanking={!hasLyrics || ended} />}
     {hasLyrics && pair && <p className="cast-linked">Télé liée · {formatDeviceCode(pair.code)} <button type="button" onClick={reset}>Nouveau code</button></p>}
   </main>
 }

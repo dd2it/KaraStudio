@@ -1,6 +1,11 @@
+import { isSameOrigin } from './requestOrigin.mjs'
 import express from 'express'
 import { promises as fs } from 'node:fs'
 import { resolve } from 'node:path'
+import { normalizePublicOrigin } from './src/publicKaraokeUrl.mjs'
+import { validClientId } from './src/spotifyAuth.mjs'
+
+const spotifyClientId = value => validClientId(value) ? value : ''
 
 const ENV_PATH = resolve(process.cwd(), '.env')
 
@@ -37,6 +42,9 @@ export async function updateEnvFile(newEntries) {
   let lines = raw ? raw.split(/\r?\n/) : []
 
   for (const [key, value] of Object.entries(newEntries)) {
+    if (value !== undefined && /\p{Cc}/u.test(String(value).trim())) throw Object.assign(new Error(`Valeur invalide pour ${key}.`), { status: 400 })
+  }
+  for (const [key, value] of Object.entries(newEntries)) {
     if (value === undefined) continue
     const cleanVal = String(value).trim()
     const prefix = `${key}=`
@@ -69,7 +77,7 @@ export async function updateEnvFile(newEntries) {
 export function registerConfigApi(app) {
   const sameOrigin = (request, response, next) => {
     const origin = request.get('origin')
-    if (request.get('sec-fetch-site') === 'cross-site' || (origin && origin !== `${request.protocol}://${request.get('host')}`)) {
+    if (!isSameOrigin(request)) {
       response.status(403).json({ error: 'Origine non autorisée.' })
       return
     }
@@ -83,12 +91,18 @@ export function registerConfigApi(app) {
       res.json({
         hassUrl: envVars.HASS_URL || process.env.HASS_URL || '',
         hasHassToken: Boolean(envVars.HASS_TOCKEN || envVars.HASS_TOKEN || process.env.HASS_TOCKEN || process.env.HASS_TOKEN),
+        nextcloudUrl: envVars.NEXTCLOUD_URL || process.env.NEXTCLOUD_URL || '',
+        nextcloudUser: envVars.NEXTCLOUD_USER || process.env.NEXTCLOUD_USER || '',
+        nextcloudFolder: envVars.NEXTCLOUD_FOLDER || process.env.NEXTCLOUD_FOLDER || '',
+        hasNextcloudPassword: Boolean(envVars.NEXTCLOUD_APP_PASSWORD || process.env.NEXTCLOUD_APP_PASSWORD),
         hasOpenaiApiKey: Boolean(envVars.OPENAI_API_KEY || process.env.OPENAI_API_KEY),
         openaiBaseUrl: envVars.OPENAI_BASE_URL || envVars.LM_STUDIO_URL || process.env.OPENAI_BASE_URL || process.env.LM_STUDIO_URL || '',
         openaiModel: envVars.OPENAI_MODEL || envVars.LM_STUDIO_MODEL || process.env.OPENAI_MODEL || process.env.LM_STUDIO_MODEL || '',
         transcriptionProvider: envVars.TRANSCRIPTION_PROVIDER || process.env.TRANSCRIPTION_PROVIDER || 'local',
         localWhisperModel: envVars.LOCAL_WHISPER_MODEL || process.env.LOCAL_WHISPER_MODEL || 'large-v3',
         aiQcmEvery: envVars.AI_QCM_EVERY || process.env.AI_QCM_EVERY || '4',
+        publicOrigin: normalizePublicOrigin(envVars.PUBLIC_ORIGIN || process.env.PUBLIC_ORIGIN || ''),
+        spotifyClientId: spotifyClientId(envVars.SPOTIFY_CLIENT_ID || process.env.SPOTIFY_CLIENT_ID || ''),
       })
     } catch (error) {
       res.status(500).json({ error: error.message || 'Impossible de lire la configuration.' })
@@ -100,12 +114,18 @@ export function registerConfigApi(app) {
       const {
         hassUrl,
         hassToken,
+        nextcloudUrl,
+        nextcloudUser,
+        nextcloudPassword,
+        nextcloudFolder,
         openaiApiKey,
         openaiBaseUrl,
         openaiModel,
         transcriptionProvider,
         localWhisperModel,
         aiQcmEvery,
+        publicOrigin,
+        spotifyClientId: clientId,
       } = req.body || {}
 
       const updates = {}
@@ -113,6 +133,10 @@ export function registerConfigApi(app) {
       if (hassToken !== undefined && hassToken !== '') {
         updates.HASS_TOCKEN = hassToken.trim()
       }
+      if (nextcloudUrl !== undefined) updates.NEXTCLOUD_URL = String(nextcloudUrl).trim()
+      if (nextcloudUser !== undefined) updates.NEXTCLOUD_USER = String(nextcloudUser).trim()
+      if (nextcloudFolder !== undefined) updates.NEXTCLOUD_FOLDER = String(nextcloudFolder).trim()
+      if (nextcloudPassword !== undefined && nextcloudPassword !== '') updates.NEXTCLOUD_APP_PASSWORD = String(nextcloudPassword).trim()
       if (openaiApiKey !== undefined && openaiApiKey !== '') updates.OPENAI_API_KEY = openaiApiKey.trim()
       if (openaiBaseUrl !== undefined) {
         updates.OPENAI_BASE_URL = openaiBaseUrl.trim()
@@ -125,6 +149,22 @@ export function registerConfigApi(app) {
       if (transcriptionProvider !== undefined) updates.TRANSCRIPTION_PROVIDER = transcriptionProvider.trim()
       if (localWhisperModel !== undefined) updates.LOCAL_WHISPER_MODEL = localWhisperModel.trim()
       if (aiQcmEvery !== undefined) updates.AI_QCM_EVERY = String(aiQcmEvery).trim()
+      if (publicOrigin !== undefined) {
+        const origin = normalizePublicOrigin(publicOrigin)
+        if (String(publicOrigin).trim() && !origin) {
+          res.status(400).json({ error: 'Adresse publique invalide : utilisez une URL http(s), par exemple https://karaoke.exemple.fr.' })
+          return
+        }
+        updates.PUBLIC_ORIGIN = origin
+      }
+      if (clientId !== undefined) {
+        const value = String(clientId).trim()
+        if (value && !validClientId(value)) {
+          res.status(400).json({ error: 'Client ID Spotify invalide : 32 caractères hexadécimaux attendus.' })
+          return
+        }
+        updates.SPOTIFY_CLIENT_ID = value
+      }
 
       const result = await updateEnvFile(updates)
 
@@ -134,16 +174,22 @@ export function registerConfigApi(app) {
         config: {
           hassUrl: result.HASS_URL || '',
           hasHassToken: Boolean(result.HASS_TOCKEN || result.HASS_TOKEN),
+          nextcloudUrl: result.NEXTCLOUD_URL || '',
+          nextcloudUser: result.NEXTCLOUD_USER || '',
+          nextcloudFolder: result.NEXTCLOUD_FOLDER || '',
+          hasNextcloudPassword: Boolean(result.NEXTCLOUD_APP_PASSWORD),
           hasOpenaiApiKey: Boolean(result.OPENAI_API_KEY),
           openaiBaseUrl: result.OPENAI_BASE_URL || result.LM_STUDIO_URL || '',
           openaiModel: result.OPENAI_MODEL || result.LM_STUDIO_MODEL || '',
           transcriptionProvider: result.TRANSCRIPTION_PROVIDER || 'local',
           localWhisperModel: result.LOCAL_WHISPER_MODEL || 'large-v3',
           aiQcmEvery: result.AI_QCM_EVERY || '4',
+          publicOrigin: normalizePublicOrigin(result.PUBLIC_ORIGIN || ''),
+          spotifyClientId: spotifyClientId(result.SPOTIFY_CLIENT_ID || ''),
         }
       })
     } catch (error) {
-      res.status(500).json({ error: error.message || 'Impossible de sauvegarder la configuration.' })
+      res.status(error.status || 500).json({ error: error.message || 'Impossible de sauvegarder la configuration.' })
     }
   })
 }

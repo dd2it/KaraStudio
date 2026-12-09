@@ -183,7 +183,7 @@ qui connaît leur URL.** Utiliser `/media` pour le stockage média authentifié.
 - **Mon PC** télécharge un ZIP contenant la musique originale et le JSON.
   Extraire l'archive puis ouvrir les deux fichiers dans « Jouer ».
 - **JSON seul** conserve l'ancien export sans recopier la musique.
-- **Home Assistant** accepte un audio de 20 Mio maximum et un JSON de 2 Mio.
+- **Home Assistant** accepte un audio de 20 Mio maximum et un JSON de 8 Mio (photos de la mise en scène incluses ; redéployer le composant pour relever l’ancienne limite de 2 Mio).
   Formats : MP3, WAV, OGG, FLAC, M4A, AAC, OPUS et WEBM.
 - En cas de délai dépassé, vérifier si le dossier existe avant de recommencer.
 - Les projets sauvegardés sont accessibles dans la bibliothèque du panneau.

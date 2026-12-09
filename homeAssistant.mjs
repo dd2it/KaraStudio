@@ -1,8 +1,10 @@
+import { isSameOrigin } from './requestOrigin.mjs'
+import { parseStage } from './src/stage.mjs'
 import busboy from 'busboy'
 import { parsePlayLevel } from './src/playLevel.mjs'
 
 const MAX_AUDIO = 20 * 1024 * 1024
-const MAX_PROJECT = 2 * 1024 * 1024
+const MAX_PROJECT = 8 * 1024 * 1024
 const audioTypes = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.opus': 'audio/ogg', '.webm': 'audio/webm' }
 
 export function hassConfig(env = process.env) {
@@ -28,7 +30,7 @@ export async function callHass(config, options = {}, fetcher = fetch, raw = fals
       401: 'Le token Home Assistant est invalide ou expiré.',
       403: 'Le token Home Assistant doit appartenir à un administrateur.',
       404: 'Installez le composant karaoke_storage fourni dans home-assistant/, puis redémarrez Home Assistant.',
-      413: 'Le fichier dépasse la limite Home Assistant : audio 20 Mio, JSON 2 Mio.',
+      413: 'Le fichier dépasse la limite Home Assistant : audio 20 Mio, JSON 8 Mio.',
       400: 'Home Assistant a refusé le projet ou le format audio.',
       503: 'Aucun dossier média accessible dans Home Assistant. Configurez homeassistant.media_dirs.',
     }
@@ -71,7 +73,8 @@ export function receiveProject(request) {
         if (!trackId && !audio?.bytes.length) throw invalid('Le fichier audio est requis.')
         if (trackId && audio) throw invalid('Un projet Spotify ne doit pas contenir de fichier audio.')
         const lyrics = parsePlayLevel(projectText, { requireQuizCues: true })
-        resolve({ audio, project: { timingConvention: 'line-start', songInfo: { title: String(project.songInfo?.title || 'Karaoké').slice(0, 200), artist: String(project.songInfo?.artist || 'Artiste inconnu').slice(0, 200), audioFile: audio?.name || null, ...(trackId ? { spotifyTrackId: trackId } : {}) }, lyrics } })
+        const stage = parseStage(project)
+        resolve({ audio, project: { timingConvention: 'line-start', songInfo: { title: String(project.songInfo?.title || 'Karaoké').slice(0, 200), artist: String(project.songInfo?.artist || 'Artiste inconnu').slice(0, 200), audioFile: audio?.name || null, ...(trackId ? { spotifyTrackId: trackId } : {}) }, lyrics, ...(stage ? { stage } : {}) } })
       } catch (error) { reject(invalid(error instanceof SyntaxError ? 'Le projet JSON est invalide.' : error.message)) }
     })
     request.pipe(parser)
@@ -82,7 +85,7 @@ export function registerHomeAssistant(app) {
   // This endpoint uses a server-side credential: require a same-origin browser request.
   const sameOrigin = (request, response, next) => {
     const origin = request.get('origin')
-    if (request.get('sec-fetch-site') === 'cross-site' || (origin && origin !== `${request.protocol}://${request.get('host')}`)) {
+    if (!isSameOrigin(request)) {
       response.status(403).json({ error: 'Origine non autorisée.' }); return
     }
     if (request.method === 'POST' && request.get('x-karaoke-request') !== '1') {

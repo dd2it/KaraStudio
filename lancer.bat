@@ -17,10 +17,6 @@ if errorlevel 1 goto missing_node
 if exist "node_modules\.bin\vite.cmd" if exist "node_modules\.bin\concurrently.cmd" goto launch
 echo Installation des dependances du projet...
 call npm.cmd ci
-if errorlevel 1 (
-  echo Tentative avec npm install...
-  call npm.cmd install
-)
 if errorlevel 1 goto install_error
 
 :launch

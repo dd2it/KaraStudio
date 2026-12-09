@@ -1,41 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { Play, Pause, ExternalLink, RefreshCw } from 'lucide-react'
-import { spotifyTime } from '../spotifyRemote.mjs'
+import { isStalePlayback, optimisticPlayback, spotifyTime } from '../spotifyRemote.mjs'
 import useTvMode from '../tvMode.js'
 import { publicKaraokeUrl } from '../publicKaraokeUrl.mjs'
+import { useServerConfig } from '../usePublicOrigin'
+import { CLIENT_KEY, TOKEN_KEY, validClientId } from '../spotifyAuth.mjs'
+import { startSpotifyLogin } from '../spotifyLogin.js'
 import LocalQrCode from './LocalQrCode'
 
-const key = 'karaoke.spotify.pkce'
-const tokenKey = 'karaoke.spotify.token'
-const clientKey = 'karaoke.spotify.client'
-const returnUrlKey = 'karaoke.spotify.returnUrl'
-const redirectUri = () => `${location.origin}/`
-const encoded = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+const tokenKey = TOKEN_KEY
 
-async function connect(clientId) {
-  // Rediriger vers les paramètres si le Client ID est vide
-  if (!/^[a-f0-9]{32}$/i.test(clientId)) {
-    location.href = '/settings'
-    return
-  }
-  
-  const verifier = encoded(crypto.getRandomValues(new Uint8Array(64)))
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  const state = encoded(crypto.getRandomValues(new Uint8Array(16)))
-  // Stocker l'URL de retour dans sessionStorage
-  const returnUrl = `${location.pathname}${location.search}${location.hash}`
-  sessionStorage.setItem(key, JSON.stringify({ verifier, state, returnUrl }))
-  sessionStorage.setItem(returnUrlKey, returnUrl)
-  localStorage.setItem(clientKey, clientId)
-  const query = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: redirectUri(),
-    code_challenge_method: 'S256', code_challenge: encoded(new Uint8Array(digest)), state,
-    scope: 'user-read-playback-state user-modify-playback-state' })
-  location.assign(`https://accounts.spotify.com/authorize?${query}`)
-}
+const connect = startSpotifyLogin
 
 export default function SpotifyRemote({ trackId, onState, active = true, spaceShortcut = false }) {
   const tvMode = useTvMode()
-  const clientId = localStorage.getItem(clientKey) || ''
+  const serverConfig = useServerConfig()
+  const clientId = localStorage.getItem(CLIENT_KEY) || serverConfig.spotifyClientId || ''
   const [token, setToken] = useState(() => {
     try { const saved = JSON.parse(sessionStorage.getItem(tokenKey)); return saved?.expires > Date.now() || saved?.refresh ? saved.access : '' } catch { return '' }
   })
@@ -48,36 +28,8 @@ export default function SpotifyRemote({ trackId, onState, active = true, spaceSh
   const [clockTick, setClockTick] = useState(0)
   useEffect(() => { const timer = setInterval(() => setClockTick(performance.now()), 1000); return () => clearInterval(timer) }, [])
   const lastManualSync = useRef(0)
+  const expectation = useRef(null) // { playing, trackId, until } après une commande lecture/pause
 
-  useEffect(() => {
-    const query = new URLSearchParams(location.search)
-    const code = query.get('code')
-    if (!code && !query.has('error')) return
-    const clean = () => {
-      query.delete('code'); query.delete('state'); query.delete('error')
-      history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}${location.hash}`)
-    }
-    if (!code) { queueMicrotask(() => setError('Connexion Spotify refusée.')); clean(); return }
-    let saved
-    try { saved = JSON.parse(sessionStorage.getItem(key)) } catch { /* Missing request state. */ }
-    sessionStorage.removeItem(key)
-    if (!saved || saved.state !== query.get('state') || !clientId) { queueMicrotask(() => setError('Connexion Spotify invalide. Réessayez.')); clean(); return }
-    const body = new URLSearchParams({ client_id: clientId, grant_type: 'authorization_code', code,
-      redirect_uri: redirectUri(), code_verifier: saved.verifier })
-    clean()
-    fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body })
-      .then(async response => { if (!response.ok) throw new Error('Spotify a refusé la connexion.'); return response.json() })
-      .then(data => {
-        sessionStorage.setItem(tokenKey, JSON.stringify({ access: data.access_token, refresh: data.refresh_token, scope: data.scope, expires: Date.now() + data.expires_in * 1000 }))
-        setToken(data.access_token)
-        // Utiliser l'URL de retour ou revenir à la page d'accueil
-  const returnUrl = sessionStorage.getItem(returnUrlKey) || '/'
-  const destination = new URL(returnUrl, location.origin)
-  if (destination.origin === location.origin && (destination.searchParams.has('project') || destination.searchParams.has('lyrics') || destination.searchParams.get('action') === 'join')) location.replace(destination.href)
-  else if (destination.origin === location.origin) history.replaceState(null, '', destination.href)
-      })
-      .catch(cause => setError(cause.message))
-  }, [clientId])
 
   const fetchDevices = async (currentToken) => {
     if (!currentToken) return []
@@ -134,12 +86,15 @@ export default function SpotifyRemote({ trackId, onState, active = true, spaceSh
         if (response.status === 403) throw new Error('Spotify refuse l’accès (403). Vérifiez que votre compte est autorisé dans Spotify Developer Dashboard, puis reconnectez Spotify. Le suivi est arrêté.')
         if (response.status !== 204 && !response.ok) throw new Error(`Lecture Spotify inaccessible (${response.status}). Suivi arrêté.`)
         const next = response.status === 204 ? null : { ...await response.json(), observedAt: performance.now() }
-        if (!stopped) {
+        // Spotify met un instant à refléter une pause/lecture : on ignore la réponse périmée et on revérifie vite.
+        const stale = isStalePlayback(next, expectation.current)
+        if (!stopped && !stale) {
           setState(next)
           onState?.(next)
           setError('')
         }
-        if (next?.is_playing && next.item?.id === trackId) delay = 5000
+        if (stale) delay = 1000
+        else if (next?.is_playing && next.item?.id === trackId) delay = 5000
         else if (next?.device?.id) delay = 8000
 
         // Si aucun lecteur actif (204 ou sans device), vérifier la liste des appareils
@@ -212,6 +167,13 @@ export default function SpotifyRemote({ trackId, onState, active = true, spaceSh
         throw new Error(`Commande Spotify refusée (${response.status}).`)
       }
       setError('')
+      // Réaction immédiate : l'horloge des paroles s'arrête (ou repart) sans attendre le prochain sondage.
+      const anticipated = body ? null : optimisticPlayback(state, kind, performance.now(), position)
+      if (anticipated) {
+        if (kind !== 'seek') expectation.current = { playing: anticipated.is_playing, trackId: anticipated.item?.id, until: Date.now() + 4000 }
+        setState(anticipated)
+        onState?.(anticipated)
+      }
       setRetry(value => value + 1)
     } catch (cause) { setError(cause.message) }
     finally { setCommandBusy(false) }
@@ -239,16 +201,19 @@ export default function SpotifyRemote({ trackId, onState, active = true, spaceSh
   const currentDeviceName = state?.device?.name || devices[0]?.name || ''
 
   if (tvMode && !token) {
-    const settingsUrl = publicKaraokeUrl('settings', import.meta.env.BASE_URL)
-    const connectUrl = publicKaraokeUrl('spotify-auth', import.meta.env.BASE_URL)
-    const target = /^[a-f0-9]{32}$/i.test(clientId) ? connectUrl : settingsUrl
+    const settingsUrl = serverConfig.ready ? publicKaraokeUrl('settings', import.meta.env.BASE_URL, {}, serverConfig.publicOrigin) : ''
     return (
       <div className="spotify-auth-card">
-        <p>{/^[a-f0-9]{32}$/i.test(clientId)
-          ? 'Mode TV : connectez Spotify depuis un autre appareil, ce navigateur reprendra la session.'
-          : 'Mode TV : configurez d’abord le Client ID Spotify depuis un autre appareil.'}</p>
-        <LocalQrCode value={target} label="Adresse Spotify" />
-        <p style={{ fontSize: '0.8rem', opacity: 0.8 }}>Ou ouvrez <a href={target}>{target}</a>.</p>
+        <p>Sur une télé, le plus simple est de piloter la soirée depuis un téléphone : ouvrez l’écran TV et scannez son QR code. Spotify se connecte alors sur le téléphone.</p>
+        <div className="button-group">
+          <button className="neon-btn primary-btn" type="button" onClick={() => location.assign(`${import.meta.env.BASE_URL}?action=tv`)}>Ouvrir l’écran TV</button>
+          {validClientId(clientId) && <button className="neon-btn outline-btn" type="button" onClick={() => void connect(clientId)}>Connecter Spotify sur cette télé</button>}
+        </div>
+        {!validClientId(clientId) && settingsUrl && <>
+          <p>Le Client ID Spotify n’est pas encore configuré sur le serveur. Renseignez-le depuis un autre appareil :</p>
+          <LocalQrCode value={settingsUrl} label="Adresse des paramètres" />
+          <p style={{ fontSize: '0.8rem', opacity: 0.8 }}>Ou ouvrez <a href={settingsUrl}>{settingsUrl}</a>.</p>
+        </>}
       </div>
     )
   }
@@ -257,8 +222,8 @@ export default function SpotifyRemote({ trackId, onState, active = true, spaceSh
     <div className={`spotify-remote audio-controls-wrap${token && !error ? ' spotify-remote-connected' : ''}`}>
       {!token ? (
         <div className="spotify-auth-card">
-          <p>{/^[a-f0-9]{32}$/i.test(clientId) ? 'Connectez votre compte pour écouter et synchroniser directement avec Spotify.' : 'Renseignez le Client ID Spotify dans les Paramètres, puis revenez au studio.'}</p>
-          {/^[a-f0-9]{32}$/i.test(clientId) && (
+          <p>{validClientId(clientId) ? 'Connectez votre compte pour écouter et synchroniser directement avec Spotify.' : 'Renseignez le Client ID Spotify dans les Paramètres, puis revenez au studio.'}</p>
+          {validClientId(clientId) && (
             <button className="neon-btn primary-btn" type="button" onClick={() => void connect(clientId)}>
               Connecter Spotify
             </button>

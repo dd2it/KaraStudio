@@ -1,0 +1,34 @@
+.stage-editor { display: grid; gap: 14px; }
+.stage-editor h2, .stage-editor h3 { margin: 0; }
+.stage-editor h3 small { color: var(--muted-text); font-weight: 400; }
+.stage-hint, .stage-empty { color: var(--muted-text); font-size: .85rem; margin: 0; }
+.stage-preview { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; border: 1px solid var(--glass-border); background: var(--bg-color); }
+.stage-preview > span { position: absolute; right: 8px; bottom: 6px; z-index: 1; font: 12px monospace; color: #fff; text-shadow: 0 1px 3px #000; }
+.stage-add { display: flex; gap: 8px; }
+.stage-add select { flex: 1; min-width: 0; }
+.stage-photos, .stage-ai { display: grid; gap: 8px; }
+.stage-photos ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.stage-photos li { display: grid; gap: 4px; position: relative; }
+.stage-photos img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; border: 1px solid var(--glass-border); }
+.stage-photos li button:last-child { position: absolute; top: 2px; right: 2px; padding: 0 7px; background: #000a; }
+.stage-photos li button, .stage-cue-row button, .stage-proposals button { font: inherit; font-size: .8rem; color: var(--text); background: transparent; border: 1px solid var(--glass-border); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.stage-error { color: #ff9aa8; margin: 0; font-size: .85rem; }
+.stage-proposals { display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--secondary); border-radius: 10px; }
+.stage-proposals p { margin: 0; font-size: .85rem; }
+.stage-proposals ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-height: 200px; overflow: auto; font-size: .85rem; }
+.stage-proposals > div { display: flex; gap: 8px; }
+.stage-cues { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.stage-cues > li { border: 1px solid var(--glass-border); border-radius: 8px; padding: 6px; background: var(--control-bg); }
+.stage-cues > li.is-selected { border-color: var(--secondary); }
+.stage-cue-row { display: flex; align-items: center; gap: 6px; }
+.stage-cue-name { flex: 1; text-align: left; border: 0 !important; padding: 3px 4px !important; }
+.stage-cue-name small { color: var(--muted-text); margin-left: 6px; }
+.stage-time { font-family: monospace !important; color: var(--secondary) !important; }
+.stage-cue-fields { display: grid; gap: 10px; padding: 10px 4px 4px; }
+.stage-field { display: grid; gap: 4px; font-size: .85rem; }
+.stage-field output { color: var(--secondary); margin-left: 6px; }
+.stage-field input[type='range'] { width: 100%; accent-color: var(--primary); }
+.stage-field input[type='number'], .stage-field select, .stage-add select { padding: 6px 8px; color: var(--text); background: var(--control-bg); border: 1px solid var(--glass-border); border-radius: 6px; font: inherit; }
+.stage-field-inline { display: flex; align-items: center; justify-content: space-between; }
+.stage-field-row { display: flex; gap: 16px; }
+.stage-editor :is(button, input, select):focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }

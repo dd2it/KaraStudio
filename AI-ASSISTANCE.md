@@ -27,8 +27,8 @@ Variables serveur optionnelles dans `.env` :
 ```
 LM_STUDIO_URL=http://127.0.0.1:1234/v1
 LM_STUDIO_MODEL=google/gemma-4-e4b
-LAYA_MODEL_DIR=D:/dev/laya/.laya-cache/receptron--laya-onnx/main
-AI_CACHE_DIR=D:/dev/karaoke-react/.ai-cache
+LAYA_MODEL_DIR=../laya/.laya-cache/receptron--laya-onnx/main
+AI_CACHE_DIR=.ai-cache
 AI_QCM_EVERY=4
 ```
 
@@ -39,3 +39,17 @@ Les nouveaux QCM sont limités à une phrase admissible sur quatre par défaut (
 Les placements « À caler » sont estimés à partir de la position dans la phrase. Ils doivent être vérifiés à l’écoute. Les timings par mot sont utilisés uniquement si les mots et les horaires correspondent à la phrase. L’IA ne reçoit pas l’audio. Les propositions restent hors du projet exporté ; seuls les changements acceptés sont exportés. Si LM Studio échoue, les propositions de Laya restent disponibles. Si Laya échoue, aucun appel d'inférence LM Studio n'est effectué ; les contrôles locaux restent disponibles avec un avertissement et « Réessayer ».
 
 Les analyses terminées sont conservées côté serveur dans `.ai-cache/suggestions.json`, pendant sept jours et pour les mille dernières analyses au maximum. Recharger le même morceau après un rafraîchissement ou un redémarrage du serveur retrouve les résultats sans relancer les moteurs. Une phrase, ses voisins, ses repères ou ses annotations modifiés produisent une nouvelle analyse. « Réessayer » force une nouvelle analyse des résultats en échec ou partiels. Ce cache ne sauvegarde ni le fichier audio ni les modifications non exportées du projet.
+
+## Serveur MCP de thèmes
+
+`mcpServer.mjs` (déclaré dans `.mcp.json`, lancé par `node mcpServer.mjs`) permet à un agent MCP de créer des thèmes : `get_theme_schema`, `list_themes`, `validate_theme`, `save_theme`, `delete_theme`, `check_contrast`. Un thème est un JSON borné (6 couleurs hex obligatoires, fond et police optionnels, jamais de CSS libre) ; les autres variables sont calculées et les contrastes vérifiés. Les thèmes sont écrits dans `custom-themes/` (ou `KARAOKE_THEMES_DIR`), servis par `GET /api/themes` et listés sous « Mes thèmes » dans Paramètres → Thème Visuel. Recharger la page après un enregistrement ; redémarrer l'API une fois pour activer la route.
+
+## Mise en scène (karaoké 2.0)
+
+Un niveau peut contenir une clé `stage` : `{ images, cues }`. Les repères (`cues`) sont synchronisés sur la musique : `background` (photo de la bibliothèque `images` ou dégradé, fondu enchaîné, assombrissement, flou, mouvement), `flash`, `strobe` (3 flashs/s maximum), `wash` (lumière colorée), `shake`, `vignette`. Format borné et validé (`src/stage.mjs`), jamais de CSS ni de JS libre ; les photos sont réduites à 1280 px (JPEG) et embarquées dans le JSON (12 photos, 5 Mo au total). Le lecteur les affiche derrière les paroles et respecte la préférence « réduire les animations » (plus de flash, stroboscope, tremblement ni mouvement de fond).
+
+Éditeur : onglet **Mise en scène** de l'inspecteur (ajout au temps courant, photos, édition des repères, aperçu). **✨ Proposer une mise en scène** appelle `POST /api/ai/stage` : le LLM propose, le serveur et le client valident, rien n'est appliqué sans accord ; sans LLM, une version locale déterministe (un fond par section, flash entre sections, lumière sur les refrains) prend le relais. Redémarrer l'API pour activer la route. Cast : le présentateur envoie la mise en scène à part (`PUT /api/cast/:room/stage`, après 1,5 s sans modification) ; l'écran Cast la récupère quand `stageRev` change, sans alourdir le sondage. Home Assistant : le JSON enregistré conserve `stage` (limite relevée à 8 Mio, photos comprises) et le récepteur l'affiche (tremblement compris). Pour en profiter côté Home Assistant, redéployer le composant `karaoke_storage` (nouveau bundle du récepteur et nouvelle limite dans `storage.py`) ; l'ancien composant refuse les JSON de plus de 2 Mio.
+
+## Calage des mots (Whisper local)
+
+Inspecteur → **Caler les mots (IA)** : « Cette phrase » ou « Toutes les phrases » envoie la musique et les phrases à `POST /api/align`, qui lance `align_words.py` (faster-whisper large-v3, mots horodatés, chaque phrase transcrite isolément avec ses paroles comme amorce). `src/wordAlign.mjs` rapproche ensuite les mots reconnus des paroles exactes (tolérance aux fautes, mots manquants répartis entre leurs voisins) et remplit `line.words`, que les effets sur un mot ou un groupe de mots utilisent à la place de l'estimation proportionnelle. Les phrases avec moins de la moitié des mots reconnus ne sont pas modifiées ; celles sous 80 % sont signalées « à vérifier à l'écoute » ; « Annuler le calage » restaure les mots précédents. Nécessite le fichier audio (pas Spotify seul) et le Whisper local ; un calage à la fois. Redémarrer l'API pour activer la route. Sur un morceau chargé, séparer la voix (Demucs) améliorerait la reconnaissance, mais demande PyTorch.

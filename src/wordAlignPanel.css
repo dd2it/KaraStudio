@@ -1,0 +1,9 @@
+.word-align { display: grid; gap: 10px; }
+.word-align p, .word-align ul { margin: 0; font-size: .85rem; }
+.word-align-hint, .word-align small { color: var(--muted-text); }
+.word-align-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.word-align-error { color: #ff9aa8; }
+.word-align-report { display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--secondary); border-radius: 10px; }
+.word-align-report ul { padding-left: 18px; color: var(--muted-text); }
+.word-align button { font: inherit; font-size: .85rem; }
+.word-align button:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }

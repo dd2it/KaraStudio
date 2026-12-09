@@ -1,3 +1,4 @@
+import { isSameOrigin } from './requestOrigin.mjs'
 import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
@@ -8,21 +9,34 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { registerHomeAssistant } from './homeAssistant.mjs'
+import { registerNextcloud } from './nextcloud.mjs'
 import { registerCastSync } from './castSync.mjs'
 import { registerAi } from './aiService.mjs'
 import { registerBrowserDiagnostics } from './browserDiagnostics.mjs'
 import { registerConfigApi } from './configService.mjs'
+import { registerThemeApi } from './themeService.mjs'
+import { registerStageAi } from './stageService.mjs'
+import { registerAlignApi } from './alignService.mjs'
+import { registerStaticSite, stripBase } from './staticSite.mjs'
+import { advertiseKaraoke } from './networkDiscovery.mjs'
 
 const require = createRequire(import.meta.url)
 const app = express()
-const port = process.env.TRANSCRIPTION_PORT || 8787
+// Behind an HTTPS reverse proxy: trust its X-Forwarded-* headers (loopback by default, see README).
+app.set('trust proxy', process.env.TRUST_PROXY || 'loopback')
+stripBase(app)
+const port = process.env.PORT || process.env.TRANSCRIPTION_PORT || 8787
 const provider = process.env.TRANSCRIPTION_PROVIDER || 'local'
 const localPython = process.env.LOCAL_TRANSCRIPTION_PYTHON || '.venv-local\\Scripts\\python.exe'
 
 registerConfigApi(app)
+registerThemeApi(app)
 registerHomeAssistant(app)
+registerNextcloud(app)
 registerCastSync(app)
 registerAi(app)
+registerStageAi(app)
+registerAlignApi(app)
 registerBrowserDiagnostics(app)
 app.use(cors())
 
@@ -47,7 +61,16 @@ function transcribeLocally(file) {
   })
 }
 
-app.post('/api/transcribe', async (request, response) => {
+// Transcription spends CPU or paid API credits: only this app's own pages may trigger it.
+const sameOriginPost = (request, response, next) => {
+  const origin = request.get('origin')
+  if (!isSameOrigin(request) || request.get('x-karaoke-request') !== '1') {
+    response.status(403).json({ error: 'Requête non autorisée.' }); return
+  }
+  next()
+}
+
+app.post('/api/transcribe', sameOriginPost, async (request, response) => {
   if (provider === 'openai' && !process.env.OPENAI_API_KEY) {
     response.status(503).json({ error: 'OPENAI_API_KEY est requis pour la transcription.' })
     return
@@ -116,4 +139,14 @@ app.post('/api/transcribe', async (request, response) => {
   }
 })
 
-app.listen(port, '127.0.0.1', () => console.log(`API karaoké disponible sur http://127.0.0.1:${port}`))
+// Standalone mode (npm start): this server also serves the built site, reachable by phones and the TV.
+const standalone = process.env.KARAOKE_SERVE_SITE === '1'
+const served = standalone && registerStaticSite(app)
+if (standalone && !served) console.warn('Site non compilé : lancez « npm run build » puis relancez « npm start ».')
+const host = process.env.HOST || (standalone ? '0.0.0.0' : '127.0.0.1')
+app.listen(port, host, () => {
+  console.log(served
+    ? `Karaoké disponible sur http://${host === '0.0.0.0' ? 'localhost' : host}:${port}/dev/${host === '0.0.0.0' ? ' (et depuis les autres appareils du réseau)' : ''}`
+    : `API karaoké disponible sur http://${host}:${port}`)
+  if (served) advertiseKaraoke(Number(port))
+})

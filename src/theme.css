@@ -1,104 +1,104 @@
-/* Thèmes cohérents avec l'interface existante.
-   Chaque variante conserve le contraste sombre du studio et ne change que la palette. */
+/* Thèmes intégrés. Générés avec themeToCss (themeStore.mjs) puis conservés ici ;
+   les thèmes créés via MCP suivent exactement le même format. */
 :root,
 :root[data-theme='neon-futuriste'] {
-  --bg-color: #010b13;
-  --primary: #f72585;
-  --primary-hover: #ff4992;
-  --primary-text: #ffffff;
-  --secondary: #4cc9f0;
-  --secondary-rgb: 76, 201, 240;
-  --tertiary: #9b5de5;
-  --text: #f7fbff;
-  --muted-text: #b9c7d8;
-  --surface: rgba(8, 24, 42, .82);
-  --surface-strong: #081625;
-  --control-bg: rgba(5, 16, 29, .9);
-  --glass-bg: rgba(10, 25, 41, .76);
-  --glass-border: rgba(76, 201, 240, .25);
-  --theme-background: radial-gradient(circle at 50% 0%, #142a4d 0%, #010b13 62%);
-  --theme-glow: rgba(247, 37, 133, .16);
+  --bg-color: #05060f;
+  --primary: #ff2e93;
+  --primary-hover: #ff58a9;
+  --primary-text: #12000a;
+  --secondary: #00e5ff;
+  --secondary-rgb: 0, 229, 255;
+  --tertiary: #b46cff;
+  --text: #eef6ff;
+  --muted-text: #b4bac3;
+  --surface: rgba(20, 21, 29, 0.82);
+  --surface-strong: #0f1019;
+  --control-bg: rgba(4, 5, 11, 0.92);
+  --glass-bg: rgba(30, 31, 39, 0.7);
+  --glass-border: rgba(0, 229, 255, 0.3);
+  --theme-background: radial-gradient(circle at 50% 0%, #1d1257 0%, #0a0a24 42%, #05060f 78%);
+  --theme-glow: rgba(255, 46, 147, 0.16);
   --theme-font: 'Outfit', 'Inter', system-ui, sans-serif;
 }
 
 :root[data-theme='glass-morphism'] {
-  --bg-color: #09131f;
-  --primary: #758cff;
-  --primary-hover: #91a3ff;
-  --primary-text: #ffffff;
-  --secondary: #7de3ef;
-  --secondary-rgb: 125, 227, 239;
-  --tertiary: #c6a6ff;
-  --text: #f5f8ff;
-  --muted-text: #bdc8d9;
-  --surface: rgba(23, 38, 61, .68);
-  --surface-strong: #13253d;
-  --control-bg: rgba(17, 32, 52, .92);
-  --glass-bg: rgba(36, 57, 86, .57);
-  --glass-border: rgba(202, 226, 255, .32);
-  --theme-background: radial-gradient(circle at 12% 5%, #40597f 0%, #17263c 35%, #09131f 78%);
-  --theme-glow: rgba(151, 197, 255, .18);
-  --theme-font: 'Outfit', 'Inter', system-ui, sans-serif;
+  --bg-color: #0b1220;
+  --primary: #7c9cff;
+  --primary-hover: #96b0ff;
+  --primary-text: #0a1022;
+  --secondary: #8ff0e4;
+  --secondary-rgb: 143, 240, 228;
+  --tertiary: #d6a8ff;
+  --text: #f4f8ff;
+  --muted-text: #babfc7;
+  --surface: rgba(255, 255, 255, 0.07);
+  --surface-strong: #151b29;
+  --control-bg: rgba(8, 14, 24, 0.92);
+  --glass-bg: rgba(255, 255, 255, 0.09);
+  --glass-border: rgba(255, 255, 255, 0.26);
+  --theme-background: radial-gradient(circle at 50% 0%, #4a6cb8 0%, #1c2a52 38%, #0b1220 80%);
+  --theme-glow: rgba(124, 156, 255, 0.16);
+  --theme-font: 'Inter', system-ui, sans-serif;
 }
 
 :root[data-theme='retro'] {
-  --bg-color: #130620;
-  --primary: #ff4db8;
-  --primary-hover: #ff75cb;
-  --primary-text: #21001a;
-  --secondary: #53f4ff;
-  --secondary-rgb: 83, 244, 255;
-  --tertiary: #ffd95a;
-  --text: #fff9ff;
-  --muted-text: #e1c9ed;
-  --surface: rgba(42, 8, 64, .78);
-  --surface-strong: #26083b;
-  --control-bg: rgba(34, 5, 53, .94);
-  --glass-bg: rgba(47, 10, 72, .73);
-  --glass-border: rgba(83, 244, 255, .34);
-  --theme-background: radial-gradient(circle at 50% -20%, #7a146d 0%, #2c0945 37%, #130620 78%);
-  --theme-glow: rgba(255, 77, 184, .2);
-  --theme-font: 'Outfit', 'Inter', system-ui, sans-serif;
+  --bg-color: #140a2a;
+  --primary: #ff3cac;
+  --primary-hover: #ff63bd;
+  --primary-text: #1c0014;
+  --secondary: #2bd2ff;
+  --secondary-rgb: 43, 210, 255;
+  --tertiary: #ffe14d;
+  --text: #fff7ff;
+  --muted-text: #c4bcca;
+  --surface: rgba(34, 25, 55, 0.82);
+  --surface-strong: #1d1433;
+  --control-bg: rgba(15, 8, 32, 0.92);
+  --glass-bg: rgba(44, 35, 63, 0.7);
+  --glass-border: rgba(43, 210, 255, 0.3);
+  --theme-background: linear-gradient(180deg, #4a0e6e 0%, #1d0b3d 50%, #140a2a 100%);
+  --theme-glow: rgba(255, 60, 172, 0.16);
+  --theme-font: ui-monospace, 'Cascadia Code', Consolas, monospace;
 }
 
 :root[data-theme='dark-academia'] {
-  --bg-color: #19120e;
-  --primary: #bd7b4a;
-  --primary-hover: #d99863;
-  --primary-text: #1b1009;
-  --secondary: #e3c17b;
-  --secondary-rgb: 227, 193, 123;
-  --tertiary: #b4564d;
-  --text: #f8ecd4;
-  --muted-text: #d8c4a1;
-  --surface: rgba(51, 34, 23, .8);
-  --surface-strong: #2b1c12;
-  --control-bg: rgba(40, 26, 17, .95);
-  --glass-bg: rgba(49, 31, 20, .78);
-  --glass-border: rgba(227, 193, 123, .3);
-  --theme-background: radial-gradient(circle at 20% 0%, #5c3d26 0%, #2b1c12 40%, #19120e 80%);
-  --theme-glow: rgba(189, 123, 74, .15);
-  --theme-font: 'Outfit', 'Inter', system-ui, sans-serif;
+  --bg-color: #17110c;
+  --primary: #c9904e;
+  --primary-hover: #d4a671;
+  --primary-text: #1a1008;
+  --secondary: #e8cf95;
+  --secondary-rgb: 232, 207, 149;
+  --tertiary: #b0524a;
+  --text: #f3e7cf;
+  --muted-text: #bcb29e;
+  --surface: rgba(37, 31, 27, 0.82);
+  --surface-strong: #201b16;
+  --control-bg: rgba(17, 13, 9, 0.92);
+  --glass-bg: rgba(46, 41, 36, 0.7);
+  --glass-border: rgba(232, 207, 149, 0.3);
+  --theme-background: radial-gradient(circle at 50% 0%, #4d3322 0%, #261a12 45%, #17110c 85%);
+  --theme-glow: rgba(201, 144, 78, 0.16);
+  --theme-font: Georgia, 'Times New Roman', serif;
 }
 
 :root[data-theme='nature'] {
-  --bg-color: #08241c;
-  --primary: #b8d961;
-  --primary-hover: #d0ed7b;
-  --primary-text: #102a16;
-  --secondary: #76dbc8;
-  --secondary-rgb: 118, 219, 200;
-  --tertiary: #75b878;
-  --text: #f0fff1;
-  --muted-text: #c6e3cc;
-  --surface: rgba(12, 57, 42, .79);
-  --surface-strong: #0b392a;
-  --control-bg: rgba(8, 43, 32, .95);
-  --glass-bg: rgba(13, 59, 44, .76);
-  --glass-border: rgba(184, 217, 97, .29);
-  --theme-background: radial-gradient(circle at 85% 0%, #2e7753 0%, #103c2d 40%, #08241c 80%);
-  --theme-glow: rgba(184, 217, 97, .14);
-  --theme-font: 'Outfit', 'Inter', system-ui, sans-serif;
+  --bg-color: #0a1f17;
+  --primary: #a8d65a;
+  --primary-hover: #b9de7b;
+  --primary-text: #0d2412;
+  --secondary: #6fd8c0;
+  --secondary-rgb: 111, 216, 192;
+  --tertiary: #f2c14e;
+  --text: #eefbef;
+  --muted-text: #b5c4b9;
+  --surface: rgba(25, 44, 37, 0.82);
+  --surface-strong: #142820;
+  --control-bg: rgba(8, 23, 17, 0.92);
+  --glass-bg: rgba(35, 53, 46, 0.7);
+  --glass-border: rgba(111, 216, 192, 0.3);
+  --theme-background: linear-gradient(155deg, #245f46 0%, #0f3427 45%, #0a1f17 100%);
+  --theme-glow: rgba(168, 214, 90, 0.16);
+  --theme-font: ui-rounded, 'Nunito', system-ui, sans-serif;
 }
 
 html, body, #root { min-height: 100%; }
@@ -129,3 +129,8 @@ body {
 .theme-selector label { color: var(--text); font-weight: 700; }
 .theme-select { width: 100%; padding: 11px 12px; border-radius: 10px; font: inherit; }
 .theme-select option { color: #f7fbff; background: #142238; }
+
+/* Réglages visuels en direct (panneau Ctrl+Maj+U) : actifs seulement quand l'utilisateur a modifié la valeur. */
+html[data-ui-radius] :is(.primary-btn, .secondary-btn, .outline-btn, .glass-panel, .neon-input, .theme-select) { border-radius: var(--ui-radius); }
+html[data-ui-blur] .glass-panel { backdrop-filter: blur(var(--ui-blur)); -webkit-backdrop-filter: blur(var(--ui-blur)); }
+html[data-ui-font-scale] { font-size: calc(16px * var(--ui-font-scale)); }

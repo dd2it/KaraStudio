@@ -14,7 +14,7 @@ async def async_setup_panel(hass, options):
         add_extra_js_url(hass, "/karaoke_storage_assets/karaoke.js?v=1.7.1")
         hass.data["karaoke_storage_assets_registered"] = True
     await async_register_panel(hass, frontend_url_path="karaoke",
-        webcomponent_name="karaoke-panel", sidebar_title="KaraokÃ©",
+        webcomponent_name="karaoke-panel", sidebar_title="Karaoké",
         sidebar_icon="mdi:microphone-variant",
         module_url="/karaoke_storage_assets/karaoke.js?v=1.7.1",
         embed_iframe=False)

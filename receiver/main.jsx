@@ -6,6 +6,9 @@ import LyricText from '../src/components/LyricText'
 import { getPlayerLines } from '../src/playerLines.mjs'
 import { parsePlayLevel } from '../src/playLevel.mjs'
 import { lineAnimationStyle } from '../src/animationPresets.mjs'
+import { parseStage } from '../src/stage.mjs'
+import StageLayer from '../src/components/StageLayer'
+import useStageShake from '../src/useStageShake'
 import '../src/index.css'
 import '../src/castScreen.css'
 import './receiver.css'
@@ -35,7 +38,7 @@ function SavedSong() {
         const text = await response.text()
         const lyrics = parsePlayLevel(text)
         const project = JSON.parse(text)
-        setSong({ lyrics, title: project.songInfo?.title || 'Karaoké' })
+        setSong({ lyrics, title: project.songInfo?.title || 'Karaoké', stage: parseStage(project) })
         if (controller.signal.aborted) return
         player.src = audioPath
         try { await player.play() } catch { if (!controller.signal.aborted) setBlocked(true) }
@@ -51,6 +54,7 @@ function SavedSong() {
     return () => cancelAnimationFrame(frame)
   }, [])
   const lines = getPlayerLines(song?.lyrics || [], time)
+  const shakeStyle = useStageShake(song?.stage, time)
   const render = index => {
     const line = song?.lyrics[index]
     return line && <div key={index} className={index === lines.current ? lyricTransition(line, time - line.start).className : undefined} style={index === lines.current ? lyricTransition(line, time - line.start).style : undefined}><div className={`cast-line effect-${line.effect || 'none'}`} style={{ color: line.color || '#fff', ...lyricPresentation(line, index === lines.current ? 1 : 0.5), ...lineAnimationStyle(line.effect, time - line.start) }}>
@@ -58,10 +62,11 @@ function SavedSong() {
     </div></div>
   }
   return <main className="cast-screen saved-song">
+    <StageLayer stage={song?.stage} time={time} />
     <header>{song?.title || 'Karaoké'}</header>
     {error ? <p role="alert" className="cast-notice">{error}</p> : !song ? <p className="cast-notice">Chargement du morceau…</p> : <>
-      <section className="cast-current">{render(lines.current)}</section>
-      <section className="cast-next">{render(lines.next)}</section>
+      <section className="cast-current" style={shakeStyle}>{render(lines.current)}</section>
+      <section className="cast-next" style={shakeStyle}>{render(lines.next)}</section>
     </>}
     {blocked && <button className="start-song" onClick={async () => { try { await audio.current.play(); setBlocked(false) } catch { setError('La lecture audio est bloquée sur cet appareil.') } }}>Démarrer la musique</button>}
     <audio ref={audio} controls onError={() => setError('Impossible de lire cet audio sur cet appareil.')} onPlay={() => setBlocked(false)} />

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "karaoke-themes": {
+      "command": "node",
+      "args": ["mcpServer.mjs"]
+    }
+  }
+}

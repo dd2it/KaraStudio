@@ -1,0 +1,5 @@
+.stage-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.stage-bg { position: absolute; top: -6%; right: -6%; bottom: -6%; left: -6%; background-size: cover; background-position: center; will-change: opacity, transform; }
+.stage-dim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #000; }
+.stage-fx { position: absolute; top: 0; right: 0; bottom: 0; left: 0; will-change: opacity; }
+.stage-layer--back { z-index: -2; }

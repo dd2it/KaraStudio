@@ -93,25 +93,10 @@ test('creates a timed placeholder only for explicit non-lyric sections', () => {
   assert.equal(prepareReferenceLyrics('[Solo]\n[Couplet]\nBonjour').text, 'Bonjour')
 })
 
-test('parses a structured song into sung lines and sections', () => {
-  const sampleLyrics = [
-    'Couplet 1',
-    'Première ligne chantée',
-    'Deuxième ligne chantée',
-    '',
-    'Refrain',
-    'Voici le refrain',
-    'Toujours le refrain',
-    '',
-    'Couplet 2',
-    'Autre phrase du couplet',
-    '',
-    'Outro',
-    'Dernière note de la chanson',
-  ].join('\n')
-  const result = parseLyricsStructure(sampleLyrics)
-  assert.equal(result.headers, 4)
-  assert.equal(result.lines.length, 6)
+test('parses the provided song into 40 sung lines and eight sections', () => {
+  const result = parseLyricsStructure(readFileSync(new URL('../erreur 404.txt', import.meta.url), 'utf8'))
+  assert.equal(result.headers, 8)
+  assert.equal(result.lines.length, 40)
   assert.equal(result.lines[0].section, 'Couplet 1')
   assert.equal(result.lines.at(-1).section, 'Outro')
 })
