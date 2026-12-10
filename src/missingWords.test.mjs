@@ -76,3 +76,11 @@ test('stamping replaces one target without touching its neighbor or losing forma
   assert.throws(() => stampHiddenWord(source, 1, -1, 2))
   assert.throws(() => stampHiddenWord(source, 4, 1, 2))
 })
+
+test('formatting a line keeps its aligned words, rewording drops them', () => {
+  const words = [{ word: 'Bonjour', start: 1, end: 1.5 }, { word: 'monde', start: 1.6, end: 2 }]
+  const line = { start: 1, end: 3, text: 'Bonjour monde', words, gameModes: {} }
+  assert.deepEqual(updateHiddenText(line, '*saut@0.60/0.80:Bonjour* &#ff2e93monde&r').words, words)
+  assert.deepEqual(updateHiddenText(line, 'Bonjour *cache:monde*').words, words)
+  assert.deepEqual(updateHiddenText(line, 'Bonsoir monde').words, [])
+})

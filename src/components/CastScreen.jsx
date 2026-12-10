@@ -9,6 +9,14 @@ import { castTime } from '../castClock.mjs'
 import StageLayer from './StageLayer'
 import useStageShake from '../useStageShake'
 import '../castScreen.css'
+import { alignedWords } from '../wordTiming.mjs'
+
+// Aligned words are recomputed only when a new snapshot (new line objects) arrives, not every frame.
+const wordsCache = new WeakMap()
+const cachedWords = line => {
+  if (!wordsCache.has(line)) wordsCache.set(line, alignedWords(line))
+  return wordsCache.get(line)
+}
 
 export default function CastScreen({ room: roomProp = null, embedded = false, onSnapshot } = {}) {
   const [sample, setSample] = useState(null)
@@ -56,12 +64,14 @@ export default function CastScreen({ room: roomProp = null, embedded = false, on
   const { snapshot } = sample
   const { time, stale, estimated } = castTime(snapshot, Math.max(0, now - sample.received), sample.latency)
   const lines = getPlayerLines(snapshot.lyrics, time)
+  const followFor = line => { const words = cachedWords(line); return words ? { words, time } : null }
   const render = index => {
     const line = snapshot.lyrics[index]
     if (!line) return null
     const hidden = lineQuestions(line, index).filter(question => !snapshot.answers.includes(question.key)).map(question => question.group)
     return <div key={index} className={index === lines.current ? lyricTransition(line, time - line.start).className : undefined} style={index === lines.current ? lyricTransition(line, time - line.start).style : undefined}><div className={`cast-line effect-${line.effect || 'none'}`} style={{ color: line.color || '#fff', ...lyricPresentation(line, index === lines.current ? 1 : 0.5), ...lineAnimationStyle(line.effect, time - line.start) }}>
-      <LyricText text={line.text} time={time - line.start} hiddenGroups={hidden} animationProfiles={line.animationProfiles} />
+      <LyricText text={line.text} time={time - line.start} hiddenGroups={hidden} animationProfiles={line.animationProfiles}
+        follow={snapshot.follow && index === lines.current && !line.isInstrumental ? followFor(line) : null} />
     </div></div>
   }
   const Root = embedded ? 'div' : 'main'

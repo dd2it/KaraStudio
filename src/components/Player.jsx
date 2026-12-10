@@ -25,6 +25,8 @@ import { spotifyTime } from '../spotifyRemote.mjs'
 import useGamePointer from '../useGamePointer'
 import { sendAnswer } from '../partyClient.mjs'
 import '../concert.css'
+import { readFollowPreference } from '../karaokeFollow.mjs'
+import { alignedWords } from '../wordTiming.mjs'
 
 export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null, syncData: initialSyncData, stage = null, followLive = false, onExit, exitLabel = "Retour à l’Éditeur", cast = null, title = '' }) {
   const [followed, setFollowed] = useState(null)
@@ -63,7 +65,10 @@ export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null
   const answered = useRef(new Set())
   const feedbackTimer = useRef(null)
   const [answers, setAnswers] = useState(new Set())
-  useCastPresenter(audioRef, syncData, { answers, stage, title, external: Boolean(spotifyTrackId), remote: remoteMatches ? spotifyState : null, ...(cast ? { room: cast.room, presenter: cast.presenter } : {}) })
+  // Live karaoke wave: the host's setting (editor or Settings), also sent to the TV.
+  const [follow] = useState(readFollowPreference)
+  const followWords = useMemo(() => follow ? syncData.map(line => line.isInstrumental ? null : alignedWords(line)) : [], [follow, syncData])
+  useCastPresenter(audioRef, syncData, { answers, stage, title, follow, external: Boolean(spotifyTrackId), remote: remoteMatches ? spotifyState : null, ...(cast ? { room: cast.room, presenter: cast.presenter } : {}) })
   const [score, setScore] = useState(0)
   const [showScore, setShowScore] = useState(false)
   const [feedback, setFeedback] = useState(null)
@@ -156,6 +161,7 @@ export default function Player({ audioSrc, spotifyTrackId: initialTrackId = null
     feedbackTimer.current = setTimeout(() => setFeedback(null), 1400)
   }
   const renderText = (line, index) => <LyricText text={line.text} time={time - line.start} animationProfiles={line.animationProfiles}
+    follow={index === displayed.current && followWords[index] ? { words: followWords[index], time } : null}
     hiddenGroups={lineQuestions(line, index).filter(question => !answers.has(question.key)).map(question => question.group)} />
 
   return <div ref={stageRef} className={`concert-player${reducedMotion ? ' reduced-motion' : ''}${!controlsVisible && !showScore ? ' controls-idle' : ''}${zenMode && !showScore ? ' concert-zen' : ''}`}

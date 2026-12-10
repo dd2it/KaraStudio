@@ -3,6 +3,7 @@ import useAiPreference, { setAiAssistance } from '../aiPreference'
 import useDiagnosticPreference, { setLocalDiagnostics } from '../diagnosticPreference'
 import useLyricsLabPreference, { setLyricsLab } from '../lyricsLabPreference'
 import useTvMode, { setTvMode } from '../tvMode.js'
+import { readFollowPreference, saveFollowPreference } from '../karaokeFollow.mjs'
 import ThemeSelector from './ThemeSelector'
 import { setCachedServerConfig } from '../usePublicOrigin'
 import { CLIENT_KEY, spotifyRedirectIssue, spotifyRedirectUri, validClientId } from '../spotifyAuth.mjs'
@@ -17,6 +18,7 @@ function Settings({ onBack }) {
   const aiAssistance = useAiPreference()
   const diagnostics = useDiagnosticPreference()
   const lyricsLab = useLyricsLabPreference()
+  const [followWave, setFollowWave] = useState(readFollowPreference)
   const tvMode = useTvMode()
   const [spotifyClientId, setSpotifyClientId] = useState(() => localStorage.getItem(CLIENT_KEY) || '')
   const redirectUri = spotifyRedirectUri(location.origin, import.meta.env.BASE_URL)
@@ -165,6 +167,10 @@ function Settings({ onBack }) {
             <label className="settings-toggle">
               <input type="checkbox" checked={tvMode} onChange={event => setTvMode(event.target.checked)} />
               <span><strong>Mode TV</strong><small>Remplace la saisie difficile par un QR code local, généré sur cet appareil. Désactivez-le pour retrouver l’éditeur ici.</small></span>
+            </label>
+            <label className="settings-toggle">
+              <input type="checkbox" checked={followWave} onChange={event => { setFollowWave(event.target.checked); saveFollowPreference(event.target.checked) }} />
+              <span><strong>Effet karaoké en direct</strong><small>Sur les morceaux dont les mots sont calés, les paroles s’allument mot à mot avec une petite vague : éditeur, lecteur et écran TV (réglage envoyé par l’appareil qui joue le morceau).</small></span>
             </label>
             <div className="input-group">
               <label htmlFor="settings-public-origin">Adresse publique du karaoké (PUBLIC_ORIGIN)</label>

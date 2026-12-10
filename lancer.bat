@@ -29,7 +29,8 @@ echo Le navigateur va s'ouvrir sur http://127.0.0.1:5173/dev/
 echo Gardez cette fenetre ouverte. Pour arreter : Ctrl+C.
 echo L'aide IA necessite aussi le serveur LM Studio, lance separement.
 echo.
-call npm.cmd run dev:open
+rem Direct start (same as "npm run dev:open"), without three extra npm processes.
+node node_modules\concurrently\dist\bin\concurrently.js --kill-others --names API,WEB "node runApi.mjs" "node node_modules\vite\bin\vite.js --port 5173 --strictPort --open http://127.0.0.1:5173/dev/"
 if errorlevel 1 goto launch_error
 popd
 exit /b 0

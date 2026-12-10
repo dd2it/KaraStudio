@@ -204,6 +204,7 @@ export function registerCastSync(app, { now = Date.now, events = silent } = {}) 
         !Number.isFinite(data.rate) || data.rate <= 0 || data.rate > 16 || typeof data.playing !== 'boolean' ||
         (data.source !== undefined && !['audio', 'spotify'].includes(data.source)) ||
         (data.duration !== undefined && (!Number.isFinite(data.duration) || data.duration < 0 || data.duration > 7200)) ||
+        (data.follow !== undefined && typeof data.follow !== 'boolean') ||
         !Array.isArray(data.answers) || data.answers.length > 10000 || !data.answers.every(x => typeof x === 'string') ||
         (data.lyrics !== undefined && (!Array.isArray(data.lyrics) || data.lyrics.length > 10000 || !data.lyrics.every(line =>
           line && typeof line.text === 'string' && Number.isFinite(line.start) && Number.isFinite(line.end))))) return res.sendStatus(400)
@@ -213,7 +214,7 @@ export function registerCastSync(app, { now = Date.now, events = silent } = {}) 
     rooms.set(req.params.room, { writeKey: key, sequence: data.sequence, time: data.time, rate: data.rate,
       playing: data.playing, ended: Boolean(data.ended), answers: data.answers,
       source: data.source === 'spotify' ? 'spotify' : 'audio', duration: data.duration || 0,
-      mode: data.mode === 'editor' ? 'editor' : 'player', lyrics,
+      mode: data.mode === 'editor' ? 'editor' : 'player', lyrics, follow: data.follow === true,
       stage: previous?.stage || null, stageRev: previous?.stageRev || 0, updatedAt: now() })
     if (pair) pair.lastActiveAt = now()
     const current = parties.get(req.params.room)

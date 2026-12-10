@@ -1,4 +1,4 @@
-import { lyricQuizzes, effectMatch } from './lyricMarkup.mjs'
+import { lyricQuizzes, effectMatch, plainLyrics } from './lyricMarkup.mjs'
 
 export function stampHiddenWord(text, group, cue, duration) {
   if ((cue !== null && (!Number.isFinite(cue) || cue < 0)) || !Number.isFinite(duration) || duration < 0) throw new Error('Repère ou durée invalide.')
@@ -37,7 +37,9 @@ export function updateHiddenText(line, text) {
   const hadHidden = lyricQuizzes(line.text, false).length > 0
   const hasHidden = lyricQuizzes(text, false).length > 0
   const modes = line.gameModes || {}
-  return { ...line, text, words: [], gameModes: { ...modes,
+  // Formatting, animations and hidden words keep the aligned words; only a change of the sung text drops them.
+  const words = plainLyrics(line.text) === plainLyrics(text) ? line.words || [] : []
+  return { ...line, text, words, gameModes: { ...modes,
     isMissingWord: hasHidden ? true : hadHidden ? false : Boolean(modes.isMissingWord),
     wordChoices: reconcileWordChoices(line.text, text, modes.wordChoices, modes.multipleChoices),
   } }

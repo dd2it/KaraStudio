@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'backups', '.tmp-build-review', '.playwright-cli', 'home-assistant/custom_components/karaoke_storage/frontend/receiver']),
+  globalIgnores(['dist', '.venv-local', '.venv*', '.tools', 'backups', '.tmp-build-review', '.playwright-cli', 'home-assistant/custom_components/karaoke_storage/frontend/receiver']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

@@ -77,6 +77,8 @@ export default defineConfig(({ mode }) => {
     preview: { host: '0.0.0.0', allowedHosts: publicHosts },
     server: {
       host: '0.0.0.0',
+      // Compiles the first page while the browser opens, instead of on its first request.
+      warmup: { clientFiles: ['./src/main.jsx', './src/components/MainMenu.jsx'] },
       allowedHosts: publicHosts,
       proxy: {
         '/dev/api': proxy,

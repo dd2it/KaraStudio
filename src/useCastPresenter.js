@@ -6,9 +6,9 @@ const parameters = new URLSearchParams(window.location.search)
 const urlRoom = parameters.get('room')
 const urlPresenter = new URLSearchParams(window.location.hash.slice(1)).get('presenter')
 
-export default function useCastPresenter(audioRef, lyrics, { enabled = true, answers = [], mode = 'player', external = false, remote = null, stage = null, title = '', room = urlRoom, presenter = urlPresenter } = {}) {
-  const latest = useRef({ lyrics, answers, mode, remote, stage, title })
-  useEffect(() => { latest.current = { lyrics, answers, mode, remote, stage, title } }, [lyrics, answers, mode, remote, stage, title])
+export default function useCastPresenter(audioRef, lyrics, { enabled = true, answers = [], mode = 'player', external = false, remote = null, stage = null, title = '', follow = false, room = urlRoom, presenter = urlPresenter } = {}) {
+  const latest = useRef({ lyrics, answers, mode, remote, stage, title, follow })
+  useEffect(() => { latest.current = { lyrics, answers, mode, remote, stage, title, follow } }, [lyrics, answers, mode, remote, stage, title, follow])
   useEffect(() => {
     const audio = audioRef.current
     if (!enabled || (!audio && !external) || !room || !presenter || parameters.get('cast') === '1') return
@@ -31,7 +31,7 @@ export default function useCastPresenter(audioRef, lyrics, { enabled = true, ans
             playing: external ? Boolean(fresh && current.remote.is_playing) : !audio.paused && !audio.ended && !stalled && audio.readyState >= 2,
             ended: external ? false : audio.ended,
             source: external ? 'spotify' : 'audio', duration: external ? (current.remote?.item?.duration_ms || 0) / 1000 : (Number.isFinite(audio.duration) ? audio.duration : 0),
-            answers: [...current.answers], mode: current.mode, ...(current.title ? { title: current.title.slice(0, 100) } : {}),
+            answers: [...current.answers], mode: current.mode, follow: Boolean(current.follow), ...(current.title ? { title: current.title.slice(0, 100) } : {}),
             ...(includeLyrics ? { lyrics: current.lyrics } : {}) }), signal: AbortSignal.timeout(3000),
         })
         if (response.ok) {

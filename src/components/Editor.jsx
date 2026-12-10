@@ -30,6 +30,11 @@ import { parseStage } from '../stage.mjs'
 import StageEditor from './StageEditor'
 import WordAlignPanel from './WordAlignPanel'
 import VocalSeparation from './VocalSeparation'
+import AlignedWords from './AlignedWords'
+import { alignmentState } from '../wordTiming.mjs'
+import KaraokeFollow from './KaraokeFollow'
+import '../karaokeFollow.css'
+import { readFollowPreference, saveFollowPreference } from '../karaokeFollow.mjs'
 import AudioControls from './AudioControls'
 import LyricsDiff from './LyricsDiff'
 import useAudioClock from '../useAudioClock'
@@ -104,6 +109,9 @@ function Editor({ onBack }) {
   const { pattern: sectionPattern, error: sectionPatternError } = useMemo(() => compileSectionPattern(sectionRegex), [sectionRegex])
   const [jsonInput, setJsonInput] = useState(false)
   const [syncData, setSyncData] = useState([])
+  // Live karaoke follow (wave word by word): offered once at least one line has aligned words.
+  const [followWave, setFollowWave] = useState(readFollowPreference)
+  const hasAlignedWords = useMemo(() => syncData.some(line => !line.isInstrumental && alignmentState(line) === 'aligned'), [syncData])
   const [stage, setStage] = useState(null)
   const [showSetup, setShowSetup] = useState(true)
   const [spotifyLyricsNotice, setSpotifyLyricsNotice] = useState('')
@@ -258,7 +266,7 @@ function Editor({ onBack }) {
     setSyncData(lines => lines.map((line, index) => signatureUndo.find(change => change.index === index)?.before || line))
     setSignatureUndo(null)
   }
-  useCastPresenter(audioRef, syncData, { enabled: !showSetup && !showPlayer && !isSyncing, mode: 'editor', stage, external: externalSource, remote: remoteMatches ? spotifyState : null })
+  useCastPresenter(audioRef, syncData, { enabled: !showSetup && !showPlayer && !isSyncing, mode: 'editor', stage, follow: followWave, external: externalSource, remote: remoteMatches ? spotifyState : null })
 
   useEffect(() => () => { if (audioSrc) URL.revokeObjectURL(audioSrc) }, [audioSrc])
 
@@ -882,6 +890,7 @@ function Editor({ onBack }) {
                   </>
                 )
               )}
+              {followWave && hasAlignedWords && !isSyncing && <KaraokeFollow lines={syncData} time={displayTime} />}
             </div>
           )}
           <div className="canvas-heading"><div><small>ESPACE DE TRAVAIL</small><h2>{isSyncing ? 'Synchronisation' : 'Paroles'}</h2></div><span>{syncData.length} phrases</span></div>
@@ -947,7 +956,7 @@ function Editor({ onBack }) {
                         {previewIndex === idx && <span className="preview-current-badge">En cours</span>}
                         {line.section && <span className="section-tag">{line.section}</span>}
                         {line.isInstrumental && <span className="section-tag">♫ Sans paroles</span>}
-                        <span className="time">[{line.start.toFixed(2)}s]</span> {lyricsLabEnabled && labMarks && labAnalysis?.source === syncData ? <LabAnnotatedText tokens={labAnalysis.report.annotatedLines[idx].tokens} /> : <AnnotatedLyrics text={line.text} time={displayTime - line.start} animationProfiles={line.animationProfiles} />}
+                        <span className="time">[{line.start.toFixed(2)}s]</span>{!line.isInstrumental && alignmentState(line) !== 'none' && <span className={`line-aligned-badge${alignmentState(line) === 'stale' ? ' is-stale' : ''}`} title={alignmentState(line) === 'stale' ? 'Texte modifié depuis le calage : à recaler' : 'Mots calés'}>{alignmentState(line) === 'stale' ? '⚠ mots' : '✓ mots'}</span>} {lyricsLabEnabled && labMarks && labAnalysis?.source === syncData ? <LabAnnotatedText tokens={labAnalysis.report.annotatedLines[idx].tokens} /> : <AnnotatedLyrics text={line.text} time={displayTime - line.start} animationProfiles={line.animationProfiles} />}
                         {aiReady && !line.isInstrumental && <div className="ai-badges" aria-label={`Suggestions IA pour la phrase ${idx + 1}`}>
                           <span aria-hidden="true">✦</span>
                           {ai.entries[idx].state === 'done' ? [...new Set(ai.entries[idx].suggestions.filter(item => !ignoredAi.has(`${ai.entries[idx].key}:${item.id}`)).map(item => item.category))].map(category =>
@@ -1044,9 +1053,17 @@ function Editor({ onBack }) {
                 onIgnore={suggestion => setIgnoredAi(previous => new Set([...previous, `${ai.entries[selectedLineIndex].key}:${suggestion.id}`]))} />}
               <div className="selection-heading"><small>SÉLECTION</small><h3>Phrase {selectedLineIndex + 1}</h3><span>{syncData[selectedLineIndex].section || 'Sans section'} · {syncData[selectedLineIndex].start.toFixed(1)} s</span></div>
               <PresentationControls line={syncData[selectedLineIndex]} scope={presentationScope} onScopeChange={setPresentationScope} onChange={applyPresentation} />
+              {!syncData[selectedLineIndex].isInstrumental && <section className="inspector-section aligned-words-section" aria-label="Mots calés">
+                <AlignedWords key={selectedLineIndex} line={syncData[selectedLineIndex]} audioRef={audioRef} playbackTime={displayTime} onCuePlayback={setCuePlaybackEnd}
+                  onChange={text => setSyncData(lines => lines.map((line, index) => index === selectedLineIndex ? updateHiddenText(line, text) : line))} />
+              </section>}
               <details className="inspector-section"><summary>Caler les mots (IA)</summary><div className="inspector-section-body">
                 <WordAlignPanel lines={syncData} selectedIndex={selectedLineIndex} audioFile={externalSource ? null : (separated?.vocals || audioFile)} onChange={setSyncData} />
               </div></details>
+              {hasAlignedWords && <label className="follow-toggle">
+                <input type="checkbox" checked={followWave} onChange={event => { setFollowWave(event.target.checked); saveFollowPreference(event.target.checked) }} />
+                <span>Effet karaoké en direct<small>Une vague suit les paroles mot à mot pendant la lecture, sous les commandes.</small></span>
+              </label>}
               <details className="inspector-section"><summary>Texte & animations des mots</summary><div className="inspector-section-body">
               <LyricTextEditor key={selectedLineIndex} line={syncData[selectedLineIndex]} audioRef={audioRef} playbackTime={displayTime} onSelectGroup={setSelectedHiddenGroup} selectedGroup={selectedHiddenGroup} onCuePlayback={setCuePlaybackEnd}
                 lines={syncData} lineIndex={selectedLineIndex} onApplySignature={applySignature} onUndoSignature={undoSignature} canUndoSignature={Boolean(signatureUndo)}
